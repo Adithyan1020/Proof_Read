@@ -1,0 +1,13 @@
+# secrets
+.env
+
+# runtime data
+web_jobs/
+.proofcheck_ai_cache.json
+__pycache__/
+
+# local documents and results (keep them out of the repo)
+*.pdf
+*.docx
+*.doc
+*_proofcheck.txt

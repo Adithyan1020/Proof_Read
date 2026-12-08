@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: proofcheck
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python webapp.py
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.0
+      - key: GROQ_API_KEY
+        sync: false        # Render asks for the value in its dashboard; it is not stored in the repo
