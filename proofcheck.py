@@ -8,9 +8,14 @@ Checks the CONTENT of a laid-out PDF (same template as 306-315.pdf / 326-340.pdf
 Always checked (no API needed)
   * temple count and numbering, footer wording 'Kerala X to Y'
   * title wording, location line 'Place, Taluk, Dist. District.'
-  * Key highlights: bullet points; distance from 2-3 towns; railway station;
+  * full stops, commas and spacing (listed first for every temple): missing space after a
+    comma or full stop, space before a comma or full stop, two or more spaces between
+    words, no comma before 'and'
+  * spelling: British spelling, names spelt differently from the title (and, with --ai,
+    every spelling mistake the AI finds)
+  * Key highlights: bullet points (the map link line need not be one); railway station;
     government and local buses; parking; accommodation; dining; special
-    instructions; contact details; map link
+    instructions; contact details; map link. Distances from nearby towns are optional.
   * at least 7 photographs per temple
   * language rules: British spelling, no comma before 'and', 'Asura' not
     'demon', 'Naga Devatha' not 'serpent gods', 'Lord Hanuman / Hanuman Swamy',
@@ -81,7 +86,6 @@ LEGEND_MAX_PARAGRAPHS = 2
 FESTIVALS_MAX_PARAGRAPHS = 1
 OFFERINGS_RANGE = (3, 4)
 MIN_PHOTOS = 7
-MIN_TOWNS = 2
 
 ARCHITECTURE_ORDER = ["Entrance", "Pathway to the temple", "Flagpost / Dwajasthambam",
                       "Mandapas and other structures", "Nalambalam",
@@ -159,7 +163,7 @@ AI_MODEL = "claude-opus-5-5"        # used with --provider claude
 AI_EFFORT = "medium"
 AI_LABEL = "AI"
 AI_WORKERS = 1                      # one temple at a time: the free Groq tier allows 8,000 tokens a minute
-AI_PROMPT_VERSION = "2"             # bump to invalidate cached results after editing the prompt
+AI_PROMPT_VERSION = "3"             # bump to invalidate cached results after editing the prompt
 
 AI_SYSTEM = f"""You are the editor of the reference book "Temples of Kerala - Unique Features". You check one temple entry against the house checklist below and report what an editor must fix.
 
@@ -196,7 +200,7 @@ HOW TO REPORT
 - offerings_count: how many distinct main offerings are described. offerings_issues: offerings lacking a description, or descriptions much longer than one sentence each.
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
 - content_issues: history mixed with legend; unverified claims stated as fact; unnecessary elaboration of rituals, mantras or explanations; wording that is not concise. Quote the exact words.
-- language_issues: grammar, spelling, punctuation and terminology errors, at most 15, the most important first. Quote the exact words and give the correction. Skip American spellings and the comma before "and"; those are checked separately.
+- language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings and the comma before "and"; those are checked separately.
 
 Report only real problems. Return empty lists when a part is fine."""
 
@@ -239,10 +243,12 @@ AI_SCHEMA = {
             "required": ["category", "quote", "problem"], "additionalProperties": False}},
         "language_issues": {"type": "array", "items": {
             "type": "object",
-            "properties": {"quote": {"type": "string"},
+            "properties": {"type": {"type": "string", "enum": [
+                               "spelling", "comma", "full stop", "spacing", "punctuation", "grammar", "terminology"]},
+                           "quote": {"type": "string"},
                            "correction": {"type": "string"},
                            "reason": {"type": "string"}},
-            "required": ["quote", "correction", "reason"], "additionalProperties": False}},
+            "required": ["type", "quote", "correction", "reason"], "additionalProperties": False}},
     },
     "required": ["labels", "missing_sections", "misplaced", "introduction", "architecture_issues",
                  "festival_issues", "offerings_count", "offerings_issues", "timings_missing",
@@ -428,7 +434,31 @@ class Report:
         self.lines.append(f"  {tag} {msg}{where}")
 
     def text(self):
-        return "\n".join(self.lines)
+        """The report. Within each temple, full stop / comma / spacing issues come first, then spelling."""
+        out, run = [], []
+        for line in "\n".join(self.lines).split("\n"):
+            if ITEM_LINE_RE.match(line) or line.startswith("        "):
+                run.append(line)
+                continue
+            out += order_issues(run) + [line]
+            run = []
+        return "\n".join(out + order_issues(run))
+
+
+ITEM_LINE_RE = re.compile(r"^  \[(ERROR|WARN|OK|INFO)\]")
+FIRST_ISSUES = re.compile(r"(Full stop|Comma|Spacing|Punctuation)\b")
+SPELLING_ISSUES = re.compile(r"(Spelling|British spelling)\b")
+
+
+def issue_priority(line):
+    msg = line[10:]
+    return 0 if FIRST_ISSUES.match(msg) else 1 if SPELLING_ISSUES.match(msg) else 2
+
+
+def order_issues(run):
+    """Issue lines sorted by importance (keeping their order otherwise); listing lines after them."""
+    items = [l for l in run if ITEM_LINE_RE.match(l)]
+    return sorted(items, key=issue_priority) + [l for l in run if not ITEM_LINE_RE.match(l)]
 
 
 # ================================================================ PAGE PARSING
@@ -857,7 +887,11 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
         if change is None:            # the "correction" changes nothing visible: skip it
             continue
         before, after = change
-        rep.add("WARN", f"Language: \"{before}\" -> \"{after}\" ({l['reason']})", **quoted(l["quote"]))
+        if re.search(r",\s+and\b", l["correction"]) and not re.search(r",\s+and\b", l["quote"]):
+            continue                  # house style: no comma before "and"
+        kind = l.get("type", "grammar")
+        level = "ERROR" if kind in ("spelling", "comma", "full stop", "spacing", "punctuation") else "WARN"
+        rep.add(level, f"{kind.capitalize()}: \"{before}\" -> \"{after}\" ({l['reason']})", **quoted(l["quote"]))
 
     if verbose:
         for i, p in enumerate(pars):
@@ -873,10 +907,10 @@ def language_rules(rep, text, tpages):
         if not any(stem.startswith(x) for x in IZE_EXCEPTIONS) and not stem.startswith("citiz"):
             us[stem] = re.sub(r"iz", "is", stem, count=1)
     for k, v in sorted(us.items()):
-        rep.add("WARN", f"British spelling: {k} -> {v}", word=(k, (), ()), pages=tpages)
+        rep.add("ERROR", f"British spelling: {k} -> {v}", word=(k, (), ()), pages=tpages)
 
     for c in dict.fromkeys(m.group(0) for m in re.finditer(r"\b[\w'-]+(?: [\w'-]+)?, and\b", text)):
-        rep.add("WARN", f"Comma before 'and': \"{c}\" -> \"{c.replace(', and', ' and')}\"", quote=c, pages=tpages)
+        rep.add("ERROR", f"Comma before 'and': \"{c}\" -> \"{c.replace(', and', ' and')}\"", quote=c, pages=tpages)
 
     rules = [
         (r"\bdemon[- ]kings?\b|\bdemons?\b|\bdemoness\b", "use 'Asura' instead of"),
@@ -912,17 +946,56 @@ def language_rules(rep, text, tpages):
         rep.add("WARN", "Unrenderable character in text - check dashes and quotes")
 
 
+# (pattern, message label, fix). Each match keeps a word on both sides so it can be highlighted.
+SPACING_RULES = [
+    (r"[A-Za-z'’)\]]+,(?=[A-Za-z(])[\w'’(]+", "Comma: no space after it",
+     lambda q: q.replace(",", ", ", 1)),
+    (r"\b[A-Za-z][a-z]+\.(?=[A-Za-z]{2})[A-Za-z]+", "Full stop: no space after it",
+     lambda q: q.replace(".", ". ", 1)),
+    (r"[\w'’)\]]+ +,(?: *[\w'’(]+)?", "Comma: space before it",
+     lambda q: re.sub(r" +, *(?=\S)", ", ", re.sub(r" +,$", ",", q))),
+    (r"[A-Za-z'’)\]]+ +\.(?![.\d])(?: *[\w'’(]+)?", "Full stop: space before it",
+     lambda q: re.sub(r" +\. *(?=\S)", ". ", re.sub(r" +\.$", ".", q))),
+    (r"[\w'’)\]]+ +[;:!?](?: *[\w'’(]+)?", "Spacing: space before punctuation",
+     lambda q: re.sub(r" +([;:!?])", r"\1", q)),
+    (r"[A-Za-z'’)\]]+;(?=[A-Za-z(])[\w'’(]+", "Spacing: no space after semicolon",
+     lambda q: q.replace(";", "; ", 1)),
+]
+DOUBLE_SPACE_RE = re.compile(r"[\w'’,.;:)\]]+ {2,}[\w'’(\[]+")
+LINK_RE = re.compile(r"(?:https?://|www\.)\S+|\S+@\S+\.\S+")
+
+
+def spacing_rules(rep, text, tpages, raw=()):
+    """Missing or extra spaces around commas and full stops, and double spaces between words.
+    text is whitespace-normalised, so double spaces are found in raw: [(location, text as typed)]."""
+    clean = LINK_RE.sub(" ", text)                     # links and emails are not prose
+    for rx, label, fix in SPACING_RULES:
+        for q in dict.fromkeys(m.group(0).strip() for m in re.finditer(rx, clean)):
+            rep.add("ERROR", f"{label}: \"{q}\" -> \"{fix(q)}\"", quote=q, pages=tpages)
+    hits = defaultdict(list)
+    for loc, t in raw:
+        for m in DOUBLE_SPACE_RE.finditer(LINK_RE.sub(" ", t)):
+            hits[m.group(0)].append(loc)
+    if hits:                                           # one report line, every place highlighted
+        found = []
+        for q, locs in hits.items():
+            if rep.marker:
+                f, n = rep.marker.mark("ERROR", f"ERROR: Extra space: '{' '.join(q.split())}'", q,
+                                       sorted(set(locs)), None, (), None)
+                rep.marks["ERROR"] += n
+                found += f
+        loc = f"  [{rep.marker.label(found)}]" if rep.marker and found else ""
+        shown = [" ".join(q.split()) for q in hits]
+        eg = ", ".join(f"'{q}'" for q in shown[:4]) + (" ..." if len(shown) > 4 else "")
+        rep.counts["ERROR"] += 1
+        rep.lines.append(f"  [ERROR] Spacing: two or more spaces between words ({len(hits)} place(s): {eg}){loc}")
+
+
 # ===================================================== CHECKS SHARED BY PDF/WORD
 def key_highlights_missing(kh_text):
-    """Checklist items not found in the Key highlights text (map link checked separately)."""
-    missing = [k for k, rx in KEY_HIGHLIGHT_ITEMS.items() if not re.search(rx, kh_text, re.I)]
-    not_rail = r"(?!\s+(?:\([^)]*\)\s+)?[Rr]ail)"
-    towns = set(re.findall(r"km from ([A-Z][\w-]+)\b" + not_rail, kh_text))
-    towns |= set(re.findall(r"km from [^.]*?\band ([A-Z][\w-]+)\b" + not_rail, kh_text))
-    if len(towns) < MIN_TOWNS:
-        missing.insert(0, f"distance from {MIN_TOWNS}-3 towns (found {len(towns)}"
-                          f"{': ' + ', '.join(sorted(towns)) if towns else ''})")
-    return missing
+    """Checklist items not found in the Key highlights text (map link checked separately).
+    Distances from nearby towns are an optional extra and are not required."""
+    return [k for k, rx in KEY_HIGHLIGHT_ITEMS.items() if not re.search(rx, kh_text, re.I)]
 
 
 def name_variants(rep, title, text, pages):
@@ -933,7 +1006,7 @@ def name_variants(rep, title, text, pages):
                            and not w.lower().startswith(x.lower()) and abs(len(x) - len(w)) <= 2
                            and difflib.SequenceMatcher(None, x.lower(), w.lower()).ratio() >= 0.85)
         for v, c in variants.most_common():
-            rep.add("WARN", f"Spelling '{v}' ({c}x) differs from the title's '{w}'", word=(v, (), ()), pages=pages)
+            rep.add("WARN", f"Spelling: '{v}' ({c}x) differs from the title's '{w}'", word=(v, (), ()), pages=pages)
 
 
 def title_checks(rep, title, title_loc, pages):
@@ -1121,6 +1194,8 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
         body_text = " ".join(p["text"] for p in pars) + " " + kh_text
         name_variants(rep, title, body_text, list(tp))
         language_rules(rep, body_text, list(tp))
+        raw = [(p, sp["text"]) for p in tp for sp in pages[p]["spans"] if sp["role"] in ("body", "keyhl")]
+        spacing_rules(rep, body_text, list(tp), raw)
 
     finish_ai_jobs(rep, ai_jobs, verbose)
     rep.lines +=["", f"SUMMARY: {rep.counts['ERROR']} error(s), {rep.counts['WARN']} warning(s)"]
@@ -1335,6 +1410,13 @@ class DocxMarker:
         return f"para {nums}: \"{first}\"" if len(ps) == 1 else f"paras {nums}"
 
 
+def is_map_line(text, par):
+    """The Key highlights line with the Google Maps link ("Open the Google Map link", a bare URL, ...)."""
+    return bool(MAPS_URL_RE.search(text) or re.match(r"\s*(https?://|www\.)", text)
+                or re.search(r"(?i)\b(google\s*)?maps?\b|\blocation link\b", text)
+                or any(h.address for h in par.hyperlinks))
+
+
 def open_word(path):
     """Open .docx directly; convert .doc to .docx with LibreOffice first."""
     import docx
@@ -1446,7 +1528,7 @@ def check_word(path, verbose=False, ai=None, marked_path=None):
         else:
             kh_text = " ".join(t for _, t, _ in kh_items)
             kh_loc = [(kh_head, None)]
-            items = [(i, b) for i, t, b in kh_items if not MAPS_URL_RE.search(t) and not t.startswith("http")]
+            items = [(i, b) for i, t, b in kh_items if not is_map_line(t, paras[i])]   # map line need not be a bullet
             plain = [i for i, b in items if not b]
             if plain:
                 rep.add("ERROR", f"Key highlights: {len(plain)} of {len(items)} item(s) are not bullet points",
@@ -1497,6 +1579,7 @@ def check_word(path, verbose=False, ai=None, marked_path=None):
         body_text = " ".join(p["text"] for p in pars) + " " + " ".join(t for _, t, _ in kh_items)
         name_variants(rep, title, body_text, entry)
         language_rules(rep, body_text, entry)
+        spacing_rules(rep, body_text, entry, [(i, docx_text(paras[i])) for i in entry if i not in tidx])
 
     finish_ai_jobs(rep, ai_jobs, verbose)
     rep.lines += ["", f"SUMMARY: {rep.counts['ERROR']} error(s), {rep.counts['WARN']} warning(s)"]

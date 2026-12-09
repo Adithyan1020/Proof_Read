@@ -36,6 +36,7 @@ app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 jobs = {}                       # job id -> state shown to the browser
 work = queue.Queue()            # one job at a time: keeps within the Groq rate limit
 ai_lock = threading.Lock()
+edit_lock = threading.Lock()    # one save of edited suggestions at a time
 _ai = None
 
 
@@ -172,6 +173,58 @@ def job_status(job_id):
     return jsonify(dict(job, ahead=ahead, now=time.time()))
 
 
+LEVEL_TAGS = {"ERROR": "[ERROR]", "WARN": "[WARN] ", "OK": "[OK]   ", "INFO": "[INFO] "}
+
+
+def clean_sections(data):
+    """The edited issue list sent by the page, checked and trimmed; None if it is malformed."""
+    if not isinstance(data, list) or len(data) > 500:
+        return None
+    out = []
+    for s in data:
+        if not isinstance(s, dict) or not isinstance(s.get("items"), list) or len(s["items"]) > 1000:
+            return None
+        items = []
+        for it in s["items"]:
+            if not isinstance(it, dict) or it.get("level") not in LEVEL_TAGS:
+                return None
+            text = " ".join(str(it.get("text", "")).split())[:2000]
+            if text:
+                items.append({"level": it["level"], "text": text, "where": str(it.get("where", ""))[:300]})
+        out.append({"title": " ".join(str(s.get("title", "")).split())[:300], "items": items})
+    return out
+
+
+def write_report(folder, f):
+    """Rewrite the downloadable report from the (edited) issue list."""
+    errors = sum(it["level"] == "ERROR" for s in f["sections"] for it in s["items"])
+    warnings = sum(it["level"] == "WARN" for s in f["sections"] for it in s["items"])
+    lines = ["=" * 78, f"PROOF-CHECK: {f['name']}   (edited on the website)", "=" * 78]
+    for s in f["sections"]:
+        lines += ["", s["title"], "-" * len(s["title"])]
+        lines += [f"  {LEVEL_TAGS[it['level']]} {it['text']}" + (f"  [{it['where']}]" if it["where"] else "")
+                  for it in s["items"]]
+    lines += ["", f"SUMMARY: {errors} error(s), {warnings} warning(s)"]
+    (folder / f["report"]).write_text("\n".join(lines), encoding="utf-8")
+    f.update(errors=errors, warnings=warnings, edited=True)
+
+
+@app.post("/api/job/<job_id>/file/<int:n>")
+def save_edits(job_id, n):
+    """Save the suggestions as edited on the page (removed, changed or added ones)."""
+    job = jobs.get(job_id)
+    if job is None or not 0 <= n < len(job["files"]) or job["files"][n]["status"] != "done":
+        abort(404)
+    sections = clean_sections((request.get_json(silent=True) or {}).get("sections"))
+    if sections is None:
+        return jsonify(error="Could not read the edited list."), 400
+    f = job["files"][n]
+    with edit_lock:
+        f["sections"] = sections
+        write_report(JOBS_DIR / job_id, f)
+    return jsonify(errors=f["errors"], warnings=f["warnings"])
+
+
 @app.get("/download/<job_id>/<path:name>")
 def download(job_id, name):
     if job_id not in jobs or not re.fullmatch(r"[0-9a-f]{12}", job_id):
@@ -235,6 +288,18 @@ PAGE = r"""<!DOCTYPE html>
   .ERROR .tag{background:var(--errbg);color:var(--err)} .WARN .tag{background:var(--warnbg);color:var(--warn)}
   .OK .tag{background:var(--okbg);color:var(--ok)} .INFO .tag{background:var(--infobg);color:var(--info)}
   .where{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+  .editable ul.issues li{grid-template-columns:64px 1fr 28px}
+  .editable .t{outline:none;border-radius:4px;padding:1px 3px;margin:-1px -3px;display:inline-block;min-width:40px}
+  .editable .t:hover{background:#f4f2ee} .editable .t:focus{background:#fff;box-shadow:0 0 0 2px var(--accent)}
+  .editable .ERROR .tag,.editable .WARN .tag{cursor:pointer}
+  .x{background:none;color:var(--muted);border:0;padding:0 4px;font-size:18px;line-height:1;font-weight:400;height:fit-content}
+  .x:hover{color:var(--err);background:none}
+  .addrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+  .addrow select,.addrow input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff}
+  .addrow input{flex:1;min-width:200px}
+  .addrow button{padding:5px 14px;font-size:14px}
+  .saved{font-size:13px;color:var(--muted)} .saved.bad{color:var(--err)}
+  .edithelp{font-size:13px;color:var(--muted);margin:6px 0 0}
   .hide-WARN .WARN,.hide-OK .OK,.hide-INFO .INFO{display:none}
   .status{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
   .spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite}
@@ -264,7 +329,9 @@ PAGE = r"""<!DOCTYPE html>
   </section>
   <div id="results"></div>
   <section class="card help">
-    <b>How to read the results.</b> Red = must fix, yellow = should check. Download the <b>marked copy</b> to see each
+    <b>How to read the results.</b> Red = must fix, yellow = should check. When the check is finished you can edit
+    the list: click a suggestion to change it, &times; to remove it, or add your own under any temple; the
+    downloaded report follows your edits. Download the <b>marked copy</b> to see each
     issue highlighted in the document itself: in Word every highlight has a comment in the margin; in the PDF click a
     highlight or note. PDF locations are viewer page numbers (p12); Word locations are paragraph numbers.
     Font sizes and colours are not checked.
@@ -327,7 +394,7 @@ function render(job, box){
   const mins = s => s<60 ? `${Math.round(s)} s` : `${Math.floor(s/60)} min ${Math.round(s%60)} s`;
   box.innerHTML = (job.note ? `<div class="card msg">${esc(job.note)}</div>` : "") +
     (job.skipped.length ? `<div class="card msg">Skipped (not PDF or Word): ${job.skipped.map(esc).join(", ")}</div>` : "") +
-    job.files.map(f => fileCard(job, f, mins)).join("");
+    job.files.map((f, n) => fileCard(job, f, n, mins)).join("");
   box.querySelectorAll(".filters button").forEach(b => b.onclick = () => {
     const card = b.closest(".file");
     card.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on", x===b));
@@ -337,7 +404,7 @@ function render(job, box){
   });
 }
 
-function fileCard(job, f, mins){
+function fileCard(job, f, n, mins){
   const head = `<h2>${esc(f.name)}</h2>`;
   if (f.status === "waiting" || f.status === "running") {
     const ahead = job.status === "queued" && job.ahead ? ` &middot; ${job.ahead} upload(s) ahead in the queue` : "";
@@ -347,20 +414,95 @@ function fileCard(job, f, mins){
   }
   if (f.status === "failed") return `<section class="card file">${head}<div class="failed">Could not check this file: ${esc(f.error)}</div></section>`;
   const dl = `/download/${job.id}/`;
-  const secs = f.sections.map((s,i) => {
+  const editable = job.status === "done";          // edit once every file of the upload is checked
+  const secs = f.sections.map(s => {
     const e = s.items.filter(x=>x.level==="ERROR").length, w = s.items.filter(x=>x.level==="WARN").length;
-    const items = s.items.map(x => `<li class="${x.level}"><span class="tag">${x.level==="WARN"?"Warn":x.level==="ERROR"?"Error":x.level}</span>
-       <span>${esc(x.text)}${x.where?`<span class="where">${esc(x.where)}</span>`:""}</span></li>`).join("");
-    return `<details ${e||w ? "open" : ""}><summary><span>${esc(s.title)}</span><span class="c">${e} error(s) &middot; ${w} warning(s)</span></summary><ul class="issues">${items}</ul></details>`;
+    const items = s.items.map(x => itemHtml(x, editable)).join("");
+    const add = editable ? `<div class="addrow"><select><option value="ERROR">Error</option><option value="WARN">Warn</option></select>
+        <input placeholder="Add a suggestion for this section..." maxlength="2000"><button class="addbtn">Add</button></div>` : "";
+    return `<details data-title="${esc(s.title)}" ${e||w||editable ? "open" : ""}><summary><span>${esc(s.title)}</span><span class="c">${e} error(s) &middot; ${w} warning(s)</span></summary><ul class="issues">${items}</ul>${add}</details>`;
   }).join("");
-  return `<section class="card file hide-OK hide-INFO">${head}
+  return `<section class="card file hide-OK hide-INFO${editable?" editable":""}" data-job="${job.id}" data-n="${n}">${head}
     <div class="meta"><span class="pill e">${f.errors} error(s)</span><span class="pill w">${f.warnings} warning(s)</span>
-      ${job.ai ? "<span>with AI review</span>" : "<span>without AI review</span>"}</div>
+      ${job.ai ? "<span>with AI review</span>" : "<span>without AI review</span>"}<span class="saved">${f.edited?"Edited":""}</span></div>
     <div class="dl">${f.marked?`<a href="${dl}${encodeURIComponent(f.marked)}">Download marked copy</a>`:""}
       <a href="${dl}${encodeURIComponent(f.report)}">Download report (.txt)</a></div>
+    ${editable ? `<p class="edithelp">Click a suggestion to change its text, &times; to remove it, or Error/Warn to switch its level.
+      Changes are saved straight away and go into the downloaded report (the marked copy is not changed).</p>` : ""}
     <div class="filters"><button data-f="ew" class="on">Errors &amp; warnings</button><button data-f="e">Errors only</button><button data-f="all">Everything</button></div>
     ${secs}</section>`;
 }
+
+function itemHtml(x, editable){
+  const tag = x.level==="WARN" ? "Warn" : x.level==="ERROR" ? "Error" : x.level;
+  return `<li class="${x.level}" data-level="${x.level}" data-where="${esc(x.where||"")}"><span class="tag">${tag}</span>
+     <span><span class="t"${editable?' contenteditable="plaintext-only" spellcheck="true"':""}>${esc(x.text)}</span>${x.where?`<span class="where">${esc(x.where)}</span>`:""}</span>${editable?'<button class="x" title="Remove this suggestion">&times;</button>':""}</li>`;
+}
+
+// ---------------------------------------------------------------- editing
+function collect(card){
+  return [...card.querySelectorAll("details")].map(d => ({
+    title: d.dataset.title,
+    items: [...d.querySelectorAll("ul.issues li")].map(li => ({
+      level: li.dataset.level, text: li.querySelector(".t").innerText.trim(), where: li.dataset.where}))
+      .filter(it => it.text)}));
+}
+function recount(card){
+  card.querySelectorAll("details").forEach(d => {
+    const e = d.querySelectorAll("li.ERROR").length, w = d.querySelectorAll("li.WARN").length;
+    d.querySelector("summary .c").innerHTML = `${e} error(s) &middot; ${w} warning(s)`;
+  });
+  card.querySelector(".pill.e").textContent = `${card.querySelectorAll("li.ERROR").length} error(s)`;
+  card.querySelector(".pill.w").textContent = `${card.querySelectorAll("li.WARN").length} warning(s)`;
+}
+function save(card){
+  recount(card);
+  const st = card.querySelector(".saved"), body = JSON.stringify({sections: collect(card)});
+  st.className = "saved"; st.textContent = "Saving...";
+  card._chain = (card._chain || Promise.resolve()).then(async () => {
+    try {
+      const r = await fetch(`/api/job/${card.dataset.job}/file/${card.dataset.n}`,
+                            {method:"POST", headers:{"Content-Type":"application/json"}, body});
+      if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || "not saved");
+      st.textContent = "All changes saved";
+    } catch (e) { st.className = "saved bad"; st.textContent = "Could not save: " + e.message; }
+  });
+}
+function addItem(row){
+  const input = row.querySelector("input"), text = input.value.trim();
+  if (!text) { input.focus(); return; }
+  const ul = row.closest("details").querySelector("ul.issues");
+  ul.insertAdjacentHTML("beforeend", itemHtml({level: row.querySelector("select").value, text, where: "Added by hand"}, true));
+  input.value = "";
+  save(row.closest(".file"));
+}
+const results = $("#results");
+results.addEventListener("click", e => {
+  const card = e.target.closest(".file.editable");
+  if (!card) return;
+  if (e.target.closest(".x")) { e.target.closest("li").remove(); save(card); }
+  else if (e.target.closest(".addbtn")) addItem(e.target.closest(".addrow"));
+  else if (e.target.classList.contains("tag")) {
+    const li = e.target.closest("li");
+    if (li.dataset.level !== "ERROR" && li.dataset.level !== "WARN") return;
+    const lv = li.dataset.level === "ERROR" ? "WARN" : "ERROR";
+    li.dataset.level = lv; li.className = lv; e.target.textContent = lv === "WARN" ? "Warn" : "Error";
+    save(card);
+  }
+});
+results.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  if (e.target.classList.contains("t")) { e.preventDefault(); e.target.blur(); }
+  else if (e.target.closest(".addrow") && e.target.tagName === "INPUT") { e.preventDefault(); addItem(e.target.closest(".addrow")); }
+});
+results.addEventListener("focusin", e => { if (e.target.classList.contains("t")) e.target._was = e.target.innerText; });
+results.addEventListener("focusout", e => {
+  const t = e.target;
+  if (!t.classList.contains("t") || !t.closest(".file.editable")) return;
+  const card = t.closest(".file");
+  if (!t.innerText.trim()) { t.closest("li").remove(); save(card); }      // emptied: remove it
+  else if (t.innerText !== t._was) save(card);
+});
 </script>
 </body>
 </html>
