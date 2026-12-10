@@ -6,7 +6,8 @@ Start:   python webapp.py            (on Render this is the start command)
 Open:    http://localhost:8000        on this PC
          http://<this PC's IP>:8000   from other computers on the same network
 
-The AI review uses GROQ_API_KEY from the .env file (or the environment, e.g. on Render).
+The AI review uses GEMINI_API_KEY, with GROQ_API_KEY as backup, from the .env file (or the environment,
+e.g. on Render).
 Uploaded files and results are kept in the web_jobs folder next to this script.
 """
 import json
@@ -40,8 +41,18 @@ edit_lock = threading.Lock()    # one save of edited suggestions at a time
 _ai = None
 
 
-def groq_key():
-    return os.environ.get("GROQ_API_KEY", "").strip()
+_ai_error = None
+
+
+def ai_ready():
+    """True if the AI checker could be set up (credentials found, model reachable)."""
+    global _ai_error
+    if _ai is None and _ai_error is None:
+        try:
+            get_ai()
+        except (SystemExit, ImportError) as e:      # AIChecker exits with a message when it cannot start
+            _ai_error = str(e) or "AI not available"
+    return _ai is not None
 
 
 def get_ai():
@@ -94,6 +105,7 @@ def run_job(job_id):
     if job["ai"]:
         try:
             ai = get_ai()
+            usage_before = dict(ai.usage)
         except SystemExit as e:                    # no key: carry on without the AI
             job["note"] = f"AI review skipped: {e}"
     job["status"] = "running"
@@ -114,6 +126,8 @@ def run_job(job_id):
             traceback.print_exc()
             f.update(status="failed", error=f"{type(e).__name__}: {e}")
         save_ai_cache()
+    if ai:
+        print(f"Job {job_id}: " + ai.usage_text(since=usage_before))
     job["status"] = "done"
     job["finished"] = time.time()
 
@@ -131,7 +145,7 @@ def worker():
 
 @app.get("/")
 def index():
-    return PAGE.replace("__AI_READY__", "true" if groq_key() else "false") \
+    return PAGE.replace("__AI_READY__", "true" if ai_ready() else "false") \
                .replace("__MAX_MB__", str(MAX_UPLOAD_MB))
 
 
@@ -158,7 +172,7 @@ def check():
         files.append({"name": name, "status": "waiting"})
     if not files:
         return jsonify(error="Only PDF, .docx and .doc files can be checked."), 400
-    jobs[job_id] = {"id": job_id, "status": "queued", "ai": request.form.get("ai") == "1" and bool(groq_key()),
+    jobs[job_id] = {"id": job_id, "status": "queued", "ai": request.form.get("ai") == "1" and ai_ready(),
                     "files": files, "skipped": skipped, "created": time.time(), "note": ""}
     work.put(job_id)
     return jsonify(id=job_id)
@@ -342,7 +356,7 @@ const AI_READY = __AI_READY__, MAX_MB = __MAX_MB__;
 const $ = s => document.querySelector(s);
 let chosen = [];
 const ai = $("#ai");
-if (!AI_READY) { ai.disabled = true; $("#aiNote").textContent = "Not available: no Groq key on the server (add GROQ_API_KEY to .env, then restart the website)."; }
+if (!AI_READY) { ai.disabled = true; $("#aiNote").textContent = "Not available: no Gemini key on the server (add GEMINI_API_KEY to .env, then restart the website)."; }
 else ai.checked = true;
 
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
@@ -532,7 +546,7 @@ def main():
     print(f"  On this PC:            http://localhost:{PORT}")
     if ip:
         print(f"  From other computers:  http://{ip}:{PORT}   (same Wi-Fi / office network)")
-    print("  AI review:", "available (Groq key found)" if groq_key() else "OFF - no GROQ_API_KEY set")
+    print("  AI review:", f"available ({_ai.model})" if ai_ready() else f"OFF - {_ai_error}")
     print("Keep this window open while people use it. Close it to stop the website.")
     from waitress import serve
     serve(app, host="0.0.0.0", port=PORT, threads=8)

@@ -19,9 +19,10 @@ Always checked (no API needed)
   * at least 7 photographs per temple
   * language rules: British spelling, no comma before 'and', 'Asura' not
     'demon', 'Naga Devatha' not 'serpent gods', 'Lord Hanuman / Hanuman Swamy',
-    'sub deity' not 'subsidiary deity', 'am/pm', repeated words, name spellings
+    'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
+    name spellings
 
-With --ai (an AI model reads every temple; Groq gpt-oss-120b by default)
+With --ai (an AI model reads every temple; Google Gemini by default, Groq gpt-oss-120b as backup)
   * order: Introduction > History > Legend > Architecture > Festivals >
     Offerings > Timings > Key highlights, and missing sections
   * Introduction: 4-5+ sentences, location, main deity, significance
@@ -37,13 +38,15 @@ With --ai (an AI model reads every temple; Groq gpt-oss-120b by default)
 
 Usage:
     python proofcheck.py file1.pdf [file2.pdf ...]      (or a folder)
-    python proofcheck.py *.pdf --ai                     (full check with the AI, Groq by default)
-    python proofcheck.py *.pdf --ai --provider claude   (use Claude instead)
+    python proofcheck.py *.pdf --ai                     (full check with the AI: Gemini, Groq as backup)
+    python proofcheck.py *.pdf --ai --provider groq     (Groq only)
+    python proofcheck.py *.pdf --ai --provider claude   (use Claude Haiku instead)
     python proofcheck.py *.pdf -v                       (also list each paragraph and its section)
 
---ai with Groq (default) needs a Groq API key: put the line   GROQ_API_KEY=gsk_...   in the
-             .env file next to this script (or set GROQ_API_KEY as an environment variable).
---ai --provider claude needs:  pip install anthropic,  then  ant auth login  (or set ANTHROPIC_API_KEY)
+--ai with Gemini (default) needs   GEMINI_API_KEY=...   in the .env file next to this script, and
+             GROQ_API_KEY=gsk_...  for the backup, used when Gemini's limit is reached or it is down.
+--ai --provider claude needs:  pip install anthropic,  then  ant auth login  (or put the line
+             ANTHROPIC_API_KEY=sk-ant-...  in the .env file).
 AI results are cached in .proofcheck_ai_cache.json next to the PDFs, so
 re-running an unchanged document costs nothing.
 
@@ -68,6 +71,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
@@ -118,33 +122,95 @@ MALAYALAM_MONTHS = (r"\b(Chingam|Kanni|Thulam|Thulaam|Vrischikam|Vrishchikam|Vru
 DATE_OR_PERIOD = (r"\b(1[0-9]{3}|20[0-2][0-9])s?\b|\b\d{1,2}(st|nd|rd|th)[- ]century\b|\bcentur(y|ies)\b|"
                   r"\b(AD|CE|BC|BCE)\b|\bera\b|\bperiod\b|\bdynasty\b|\breign\b|\binscription")
 
-# American -> British spellings (whole words, case-insensitive)
-US_TO_UK = {
-    "color": "colour", "colors": "colours", "colored": "coloured", "colorful": "colourful",
-    "center": "centre", "centers": "centres", "centered": "centred",
-    "honor": "honour", "honors": "honours", "honored": "honoured",
-    "favor": "favour", "favors": "favours", "favorite": "favourite", "favorable": "favourable",
-    "neighbor": "neighbour", "neighbors": "neighbours", "neighboring": "neighbouring",
-    "neighborhood": "neighbourhood", "labor": "labour", "behavior": "behaviour",
-    "harbor": "harbour", "vapor": "vapour", "armor": "armour", "rumor": "rumour",
-    "splendor": "splendour", "fervor": "fervour", "valor": "valour", "vigor": "vigour",
-    "theater": "theatre", "fiber": "fibre", "meter": "metre", "meters": "metres",
-    "kilometer": "kilometre", "kilometers": "kilometres", "liter": "litre", "liters": "litres",
-    "jewelry": "jewellery", "gray": "grey", "program": "programme", "programs": "programmes",
-    "defense": "defence", "offense": "offence", "catalog": "catalogue", "dialog": "dialogue",
-    "analyze": "analyse", "paralyze": "paralyse", "mold": "mould", "molded": "moulded",
-    "plow": "plough", "aluminum": "aluminium", "cozy": "cosy", "ax": "axe",
-    "worshiped": "worshipped", "worshiping": "worshipping", "worshiper": "worshipper",
-    "worshipers": "worshippers", "traveled": "travelled", "traveling": "travelling",
-    "traveler": "traveller", "travelers": "travellers", "canceled": "cancelled",
-    "labeled": "labelled", "modeled": "modelled", "fueled": "fuelled", "jeweled": "jewelled",
-    "enroll": "enrol", "fulfill": "fulfil", "fulfillment": "fulfilment", "installment": "instalment",
-    "skillful": "skilful", "willful": "wilful", "judgment": "judgement",
-    "practicing": "practising", "practiced": "practised", "license": "licence",
-    "tire": "tyre", "curb": "kerb", "pajamas": "pyjamas", "mustache": "moustache",
-    "sanitarium": "sanatorium", "artifact": "artefact", "artifacts": "artefacts",
+# American -> British spellings (whole words, case-insensitive).
+# Word families are expanded with their endings; words valid in British English with
+# another meaning (tire, curb, practice) are left out.
+def _spellings():
+    out = {}
+    # -or -> -our. Endings like -ous, -ary, -ific are left out: "humorous", "honorary" are British too.
+    for us in ["color", "honor", "favor", "neighbor", "labor", "behavior", "harbor", "vapor", "armor",
+               "rumor", "splendor", "fervor", "valor", "vigor", "odor", "savior", "parlor", "flavor",
+               "humor", "endeavor", "clamor", "candor", "demeanor", "ardor", "rancor", "tumor"]:
+        uk = us[:-2] + "our"
+        for end in ["", "s", "ed", "ing", "ful", "fully", "less", "able", "ably", "er", "ers",
+                    "ite", "ites", "hood", "hoods", "ly", "ist", "ists"]:
+            out[us + end] = uk + end
+    out["armory"], out["armories"] = "armoury", "armouries"
+    # -er -> -re ("meter" is handled in SPELLING_CONTEXT: a water meter is a meter)
+    for us in ["center", "theater", "fiber", "liter", "kilometer", "centimeter", "millimeter",
+               "caliber", "saber", "somber", "specter", "scepter", "luster", "meager",
+               "sepulcher", "miter", "maneuver"]:
+        uk = "manoeuvre" if us == "maneuver" else us[:-2] + "re"
+        out[us], out[us + "s"] = uk, uk + "s"
+        out[us + "ed"], out[us + "ing"] = uk[:-1] + "ed", uk[:-1] + "ing"
+    out["centerpiece"], out["centerpieces"] = "centrepiece", "centrepieces"
+    # final l doubled before an ending
+    for base in ["travel", "cancel", "label", "model", "fuel", "jewel", "level", "marvel", "signal",
+                 "quarrel", "counsel", "total", "channel", "tunnel", "duel", "rival", "equal", "panel",
+                 "pedal", "shovel", "dial", "enamel", "grovel", "revel", "swivel", "chisel", "bevel",
+                 "pencil", "spiral", "initial", "barrel", "kennel", "funnel", "tassel", "unravel"]:
+        for end in ["ed", "ing", "er", "ers"]:
+            out[base + end] = base + "l" + end
+    out["counselor"], out["counselors"] = "counsellor", "counsellors"
+    out["jeweler"], out["jewelers"], out["jewelry"] = "jeweller", "jewellers", "jewellery"
+    out["marvelous"], out["marvelously"] = "marvellous", "marvellously"
+    for end in ["ed", "ing", "er", "ers"]:
+        out["worship" + end] = "worshipp" + end
+        out["kidnap" + end] = "kidnapp" + end
+    # -yze -> -yse (-ize is found by a pattern in language_rules)
+    for base in ["analy", "paraly", "cataly", "dialy"]:
+        for end in ["ze", "zes", "zed", "zing", "zer", "zers"]:
+            out[base + end] = base + "s" + end[1:]
+    # -og -> -ogue, -se/-ce
+    for us in ["catalog", "dialog", "analog", "prolog", "epilog", "monolog"]:
+        out[us], out[us + "s"] = us + "ue", us + "ues"
+    for us, uk in [("defense", "defence"), ("offense", "offence"), ("pretense", "pretence")]:
+        out[us], out[us + "s"] = uk, uk + "s"
+    # single words and small families
+    for us, uk in {
+        "gray": "grey", "grays": "greys", "grayish": "greyish", "graying": "greying",
+        "mold": "mould", "molds": "moulds", "molded": "moulded", "molding": "moulding",
+        "moldings": "mouldings", "moldy": "mouldy", "smolder": "smoulder", "smoldering": "smouldering",
+        "molt": "moult", "plow": "plough", "plows": "ploughs", "plowed": "ploughed", "plowing": "ploughing",
+        "program": "programme", "programs": "programmes", "aluminum": "aluminium", "cozy": "cosy",
+        "ax": "axe", "sulfur": "sulphur", "sulfuric": "sulphuric",
+        "archeology": "archaeology", "archeological": "archaeological",
+        "archeologist": "archaeologist", "archeologists": "archaeologists",
+        "esthetic": "aesthetic", "esthetics": "aesthetics", "aging": "ageing",
+        "acknowledgment": "acknowledgement", "acknowledgments": "acknowledgements",
+        "judgment": "judgement", "judgments": "judgements",
+        "enroll": "enrol", "enrolls": "enrols", "enrollment": "enrolment",
+        "fulfill": "fulfil", "fulfills": "fulfils", "fulfillment": "fulfilment",
+        "instill": "instil", "instills": "instils", "distill": "distil", "distills": "distils",
+        "enthrall": "enthral", "enthralls": "enthrals",
+        "installment": "instalment", "installments": "instalments",
+        "skillful": "skilful", "skillfully": "skilfully", "willful": "wilful", "willfully": "wilfully",
+        "practicing": "practising", "practiced": "practised",
+        "woolen": "woollen", "woolens": "woollens",
+        "skeptic": "sceptic", "skeptics": "sceptics", "skeptical": "sceptical", "skepticism": "scepticism",
+        "pajamas": "pyjamas", "mustache": "moustache", "donut": "doughnut", "donuts": "doughnuts",
+        "airplane": "aeroplane", "airplanes": "aeroplanes", "sanitarium": "sanatorium",
+        "artifact": "artefact", "artifacts": "artefacts",
+    }.items():
+        out[us] = uk
+    return out
+
+
+US_TO_UK = _spellings()
+# Words flagged only in some contexts: word -> (British form, words before it that mean
+# it is correct as written, words after it that mean the same). Compared in lower case.
+SPELLING_CONTEXT = {
+    "meter": ("metre", {"water", "gas", "electricity", "electric", "parking", "taxi", "speed",
+                        "light", "flow", "power", "exposure"}, {"reading", "readings", "box"}),
+    "meters": ("metres", {"water", "gas", "electricity", "electric", "parking", "taxi", "speed",
+                          "light", "flow", "power", "exposure"}, {"reading", "readings", "box"}),
+    # British: licence is the noun, license the verb ("to license", "will license")
+    "license": ("licence", {"to", "will", "would", "may", "must", "shall", "can", "not"}, set()),
 }
-IZE_EXCEPTIONS = {"size", "seize", "prize", "capsize", "maize", "baize", "downsize", "oversize", "resize"}
+for _w in SPELLING_CONTEXT:
+    US_TO_UK.pop(_w, None)
+IZE_EXCEPTIONS = {"size", "seize", "prize", "capsize", "maize", "baize", "downsize", "oversize", "resize",
+                  "assize", "citiz"}
 
 # ======================================================== LAYOUT DETECTION ONLY
 TITLE_COLOR = 0xBD081B
@@ -152,18 +218,37 @@ COLOR_TOLERANCE = 24
 BULLET_CHARS = {"•", "", "", "�", "▪", "●", "◦", "", "-", "–", "*"}
 
 # ==================================================================== AI (--ai)
-AI_PROVIDER = "groq"                # "groq" (default, cheaper) or "claude"
+AI_PROVIDER = "gemini"              # "gemini" (default, Groq as backup), "groq" or "claude"
+GEMINI_MODEL = "gemini-3.5-flash-lite"   # free tier; "gemini-3.8-flash" is stronger, also free
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+GEMINI_WORKERS = 1                  # temples checked at the same time (the free tier allows few requests a minute)
+GEMINI_MAX_OUTPUT = 32768           # reply allowance, thinking included
+GEMINI_MAX_WAIT = 65                # on a per-minute limit, wait up to this many seconds before using Groq
 GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_EFFORT = "low"                  # low keeps each request inside the free tier limit
 AI_MAX_OUTPUT = 6000                # reply allowance; made smaller automatically if Groq refuses the request
 GROQ_TPM = 8000                     # tokens per minute on your Groq plan (free tier: 8000); raise if you upgrade
 AI_MIN_OUTPUT = 1800                # below this the review cannot fit, so the request is not sent
-AI_MODEL = "claude-opus-5-5"        # used with --provider claude
-AI_EFFORT = "medium"
+AI_MODEL = "claude-haiku-5-5"       # used with --provider claude
+AI_EFFORT = "medium"                # low / medium / high: how hard the model thinks
 AI_LABEL = "AI"
-AI_WORKERS = 1                      # one temple at a time: the free Groq tier allows 8,000 tokens a minute
-AI_PROMPT_VERSION = "3"             # bump to invalidate cached results after editing the prompt
+AI_WORKERS = 1                      # Groq: one temple at a time (the free tier allows 8,000 tokens a minute)
+CLAUDE_WORKERS = 4                  # Claude: temples checked at the same time
+# Claude prices in US$ per million tokens: (input, output) for prompts up to LONG_PROMPT tokens,
+# then for longer prompts. Checked 2026-12-10 at platform.claude.com/docs/en/about-claude/pricing.
+AI_PRICES = {
+    "claude-haiku-5-5": ((0.10, 0.50), (0.50, 2.50)),
+    "claude-sonnet-5-5": ((2.00, 10.00), (2.00, 10.00)),
+    "claude-opus-5-5": ((4.00, 20.00), (4.00, 20.00)),
+}
+LONG_PROMPT = 100_000
+MONTHLY_TEMPLES = 2000              # the cost summary also projects the cost for this many temples
+DAILY_LIMIT_INR = 100               # stop sending temples to Claude once today's spend reaches this (0 = no limit)
+USD_TO_INR = 90                     # exchange rate used for the limit; update it now and then
+AI_CALL_RESERVE_USD = 0.01          # kept free for each request still running, so the limit is not overshot
+SPEND_FILE = Path(__file__).resolve().parent / ".proofcheck_ai_spend.json"   # spend per day, shared by every run
+AI_PROMPT_VERSION = "4"             # bump to invalidate cached results after editing the prompt
 
 AI_SYSTEM = f"""You are the editor of the reference book "Temples of Kerala - Unique Features". You check one temple entry against the house checklist below and report what an editor must fix.
 
@@ -187,7 +272,7 @@ Offerings: 3 or 4 main offerings, one sentence each describing it.
 
 Timings, in this order: {"; ".join(TIMING_ORDER)}.
 
-General: factual and concise, suitable for a reliable reference. No assumptions or unverified claims presented as fact. No unnecessary detail on rituals, mantras or traditional explanations. British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity".
+General: factual and concise, suitable for a reliable reference. No assumptions or unverified claims presented as fact. No unnecessary detail on rituals, mantras or traditional explanations. British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
 
 HOW TO REPORT
 
@@ -626,12 +711,25 @@ class AIChecker:
             self.cache = json.loads(self.cache_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.cache = {}
-        self.pool = ThreadPoolExecutor(max_workers=AI_WORKERS)
+        workers = {"groq": AI_WORKERS, "gemini": GEMINI_WORKERS}.get(provider, CLAUDE_WORKERS)
+        self.pool = ThreadPoolExecutor(max_workers=workers)
         self.calls = 0
-        if provider == "groq":
-            self.model = model or GROQ_MODEL
-            self.key = os.environ.get("GROQ_API_KEY", "").strip()
-            if not self.key:
+        self.usage = {"calls": 0, "in": 0, "out": 0, "cost": 0.0, "backup": 0}
+        self._usage_lock = threading.Lock()
+        self._running = 0                         # requests sent and not yet answered
+        self.groq_key = os.environ.get("GROQ_API_KEY", "").strip()
+        self.groq_model = GROQ_MODEL
+        if provider == "gemini":
+            self.model = model or GEMINI_MODEL
+            self.gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
+            if not self.gemini_key:
+                sys.exit("--ai: no Gemini key found. Put the line   GEMINI_API_KEY=...\n"
+                         "     in the .env file next to proofcheck.py (or set it as an environment variable).")
+            self.gemini_out_until = 0.0           # Gemini's daily limit reached: use Groq until this time
+            self._ask = self._ask_gemini
+        elif provider == "groq":
+            self.model = self.groq_model = model or GROQ_MODEL
+            if not self.groq_key:
                 sys.exit("--ai: no Groq key found. Put the line   GROQ_API_KEY=gsk_...\n"
                          "     in the .env file next to proofcheck.py (or set it as an environment variable).")
             self._ask = self._ask_groq
@@ -640,7 +738,7 @@ class AIChecker:
             self._ask = self._ask_claude
 
     def _init_claude(self, model):
-        import anthropic                          # only needed with --provider claude
+        import anthropic                          # only needed with the Claude provider
         self.anthropic = anthropic
         self.model = model
         try:
@@ -653,12 +751,166 @@ class AIChecker:
         except anthropic.APIConnectionError:
             sys.exit("--ai: cannot reach the Claude API (network error).")
 
+    def _record(self, tokens_in, tokens_out, cache_read=0, cache_write=0):
+        """Add one request's tokens and cost to the running totals."""
+        price = AI_PRICES.get(self.model) if self.provider == "claude" else None
+        cost = 0.0
+        if price:
+            p_in, p_out = price[1] if tokens_in + cache_read + cache_write > LONG_PROMPT else price[0]
+            cost = (tokens_in * p_in + cache_write * p_in * 1.25 + cache_read * p_in * 0.1 + tokens_out * p_out) / 1e6
+        with self._usage_lock:
+            self.usage["calls"] += 1
+            self.usage["in"] += tokens_in + cache_read + cache_write
+            self.usage["out"] += tokens_out
+            self.usage["cost"] += cost
+            if cost:
+                spend = self._read_spend()
+                today = time.strftime("%Y-%m-%d")
+                spend = {d: v for d, v in spend.items() if d >= time.strftime("%Y-%m-%d", time.localtime(time.time() - 31 * 86400))}
+                spend[today] = spend.get(today, 0.0) + cost
+                SPEND_FILE.write_text(json.dumps(spend, indent=1), encoding="utf-8")
+
+    @staticmethod
+    def _read_spend():
+        try:
+            return json.loads(SPEND_FILE.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def spent_today(self):
+        """US$ spent on Claude today (local date), by every run on this computer."""
+        return self._read_spend().get(time.strftime("%Y-%m-%d"), 0.0)
+
+    def _limited(self):
+        return self.provider == "claude" and self.model in AI_PRICES and DAILY_LIMIT_INR > 0
+
+    def _ask_within_limit(self, k, title, pars):
+        """Send the request only if today's spend, plus a reserve for requests still running,
+        stays under DAILY_LIMIT_INR."""
+        if self._limited():
+            with self._usage_lock:
+                spent = self.spent_today() * USD_TO_INR
+                reserve = (self._running + 1) * AI_CALL_RESERVE_USD * USD_TO_INR
+                if spent + reserve > DAILY_LIMIT_INR:
+                    return None, (f"daily AI limit reached (Rs {spent:.2f} of Rs {DAILY_LIMIT_INR} spent today) "
+                                  f"- try again tomorrow or raise DAILY_LIMIT_INR")
+                self._running += 1
+        try:
+            return self._ask(k, title, pars)
+        finally:
+            if self._limited():
+                with self._usage_lock:
+                    self._running -= 1
+
+    def usage_text(self, since=None):
+        """Tokens and cost so far, or since an earlier copy of self.usage."""
+        with self._usage_lock:
+            u = dict(self.usage)
+        if since:
+            u = {k: u[k] - since.get(k, 0) for k in u}
+        if not u["calls"]:
+            return f"AI usage ({self.provider} {self.model}): no AI calls (all results came from the cache)"
+        line = (f"AI usage ({self.provider} {self.model}): {u['calls']} call(s), "
+                f"{u['in']:,} input + {u['out']:,} output tokens")
+        if u["backup"]:
+            line += f"\n  {u['backup']} temple(s) checked by the Groq backup ({self.groq_model}) because Gemini could not answer"
+        if self.provider != "claude" or self.model not in AI_PRICES:
+            return line + "\n  cost: not tracked for this provider - see its billing page"
+        each = u["cost"] / u["calls"]
+        text = (line + f" = ${u['cost']:.4f} (Rs {u['cost'] * USD_TO_INR:.2f})\n"
+                f"  about ${each:.4f} a temple; {MONTHLY_TEMPLES:,} temples would cost about "
+                f"${each * MONTHLY_TEMPLES:.2f} (Rs {each * MONTHLY_TEMPLES * USD_TO_INR:,.0f})")
+        if DAILY_LIMIT_INR > 0:
+            text += (f"\n  spent today: Rs {self.spent_today() * USD_TO_INR:.2f} of the Rs {DAILY_LIMIT_INR} "
+                     f"daily limit")
+        return text
+
     def submit(self, title, pars):
         raw = json.dumps([self.provider, self.model, AI_PROMPT_VERSION, AI_EFFORT, title, [p["text"] for p in pars]])
         k = hashlib.sha256(raw.encode("utf-8")).hexdigest()
         if k in self.cache:
             return self.pool.submit(lambda: (self.cache[k], None))
-        return self.pool.submit(self._ask, k, title, pars)
+        return self.pool.submit(self._ask_within_limit, k, title, pars)
+
+    def _ask_gemini(self, k, title, pars):
+        """Gemini first; when its limit is reached (or it is down), the same temple goes to Groq."""
+        if time.time() < self.gemini_out_until:
+            return self._backup(k, title, pars, "Gemini's daily limit was reached earlier")
+        import urllib.error
+        import urllib.request
+        article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
+        body = {
+            "systemInstruction": {"parts": [{"text": AI_SYSTEM}]},
+            "contents": [{"role": "user", "parts": [{"text": f"Temple: {title}\n\n{article}"}]}],
+            "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": AI_SCHEMA,
+                                 "maxOutputTokens": GEMINI_MAX_OUTPUT},
+        }
+        url = GEMINI_URL.format(model=self.model)
+        for attempt in range(3):
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
+                "Content-Type": "application/json", "x-goog-api-key": self.gemini_key})
+            try:
+                with urllib.request.urlopen(req, timeout=300) as r:
+                    resp = json.loads(r.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as e:
+                detail = e.read().decode("utf-8", "replace")
+                try:
+                    err = json.loads(detail)["error"]
+                except (ValueError, KeyError, TypeError):
+                    err = {"message": detail}
+                if e.code == 429:
+                    quotas = " ".join(v.get("quotaId", "") for d in err.get("details", [])
+                                      for v in d.get("violations", []))
+                    if "PerDay" in quotas or "per day" in err.get("message", "").lower():
+                        self.gemini_out_until = time.time() + 3600      # try Gemini again in an hour
+                        return self._backup(k, title, pars, "Gemini's daily limit reached")
+                    wait = next((float(d["retryDelay"].rstrip("s")) for d in err.get("details", [])
+                                 if "retryDelay" in d), 30.0)
+                    if wait <= GEMINI_MAX_WAIT and attempt < 2:       # per-minute limit: wait, then retry
+                        time.sleep(wait + 1)
+                        continue
+                    return self._backup(k, title, pars, "Gemini rate limit")
+                if e.code == 402:                                    # prepaid credit used up
+                    self.gemini_out_until = time.time() + 3600
+                    return self._backup(k, title, pars, "Gemini credit used up (add credit in AI Studio)")
+                if e.code >= 500:
+                    return self._backup(k, title, pars, f"Gemini error {e.code}")
+                if e.code in (401, 403):                             # key not allowed: Groq for the rest of the run
+                    self.gemini_out_until = float("inf")
+                    return self._backup(k, title, pars, "Gemini rejected the API key (check GEMINI_API_KEY)")
+                return None, f"Gemini error {e.code}: {short(str(err.get('message', detail)), 160)}"
+            except (urllib.error.URLError, TimeoutError, OSError):
+                return self._backup(k, title, pars, "cannot reach Gemini")
+        else:
+            return self._backup(k, title, pars, "Gemini rate limit")
+        self.calls += 1
+        u = resp.get("usageMetadata") or {}
+        self._record(u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0))
+        cand = (resp.get("candidates") or [{}])[0]
+        reason = cand.get("finishReason", "")
+        if reason == "MAX_TOKENS":
+            return None, "response was cut off"
+        text = "".join(pt.get("text", "") for pt in (cand.get("content") or {}).get("parts", []) if not pt.get("thought"))
+        if not text:
+            return None, f"Gemini returned no answer ({reason or resp.get('promptFeedback', {}).get('blockReason', 'unknown')})"
+        try:
+            data = json.loads(text)
+        except ValueError:
+            return None, "unreadable response"
+        self.cache[k] = data
+        return data, None
+
+    def _backup(self, k, title, pars, why):
+        """Check this temple with Groq instead."""
+        if not self.groq_key:
+            return None, f"{why}, and no GROQ_API_KEY is set for the backup"
+        data, err = self._ask_groq(k, title, pars)
+        if err:
+            return None, f"{why}; Groq backup also failed: {err}"
+        with self._usage_lock:
+            self.usage["backup"] += 1
+        return data, None
 
     def _ask_groq(self, k, title, pars):
         import urllib.error
@@ -668,10 +920,10 @@ class AIChecker:
         est_in = int(len(prompt) / 4.2)                      # rough token count (measured: ~4.5 chars a token)
         if est_in + AI_MIN_OUTPUT > GROQ_TPM:
             return None, (f"entry too long for the Groq plan's {GROQ_TPM} tokens/minute "
-                          f"(about {est_in} tokens of text) - raise GROQ_TPM after upgrading, or use --provider claude")
+                          f"(about {est_in} tokens of text) - raise GROQ_TPM after upgrading, or use the Claude provider")
         out = AI_MAX_OUTPUT
         body = {
-            "model": self.model,
+            "model": self.groq_model,
             "reasoning_effort": GROQ_EFFORT,
             "max_completion_tokens": out,
             "temperature": 0.2,
@@ -683,7 +935,7 @@ class AIChecker:
         for attempt in range(6):
             body["max_completion_tokens"] = out
             req = urllib.request.Request(GROQ_URL, data=json.dumps(body).encode("utf-8"), method="POST", headers={
-                "Content-Type": "application/json", "Authorization": f"Bearer {self.key}",
+                "Content-Type": "application/json", "Authorization": f"Bearer {self.groq_key}",
                 "User-Agent": "proofcheck/1.0"})
             try:
                 with urllib.request.urlopen(req, timeout=300) as r:
@@ -716,6 +968,8 @@ class AIChecker:
         else:
             return None, "rate limited - try again later"
         self.calls += 1
+        u = resp.get("usage") or {}
+        self._record(u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
         choice = resp["choices"][0]
         if choice.get("finish_reason") == "length":
             return None, "response was cut off"
@@ -730,11 +984,9 @@ class AIChecker:
         article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
         a = self.anthropic
         try:
-            with self.client.beta.messages.stream(
+            with self.client.messages.stream(
                 model=self.model,
                 max_tokens=64000,
-                betas=["server-side-fallback-2026-07-01"],
-                fallbacks="default",              # if the model declines, the API retries on a fallback model
                 system=AI_SYSTEM,
                 output_config={"effort": AI_EFFORT,
                                "format": {"type": "json_schema", "schema": AI_SCHEMA}},
@@ -750,6 +1002,9 @@ class AIChecker:
         except a.APIConnectionError:
             return None, "network error"
         self.calls += 1
+        u = resp.usage
+        self._record(u.input_tokens, u.output_tokens,
+                     u.cache_read_input_tokens or 0, u.cache_creation_input_tokens or 0)
         if resp.stop_reason == "refusal":
             return None, "the model declined this request"
         if resp.stop_reason == "max_tokens":
@@ -901,13 +1156,24 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
 # ============================================================= LANGUAGE RULES
 def language_rules(rep, text, tpages):
     words = Counter(w.lower() for w in re.findall(r"[A-Za-z]+", text))
-    us = {w: US_TO_UK[w] for w in words if w in US_TO_UK}
+    us = {w: (US_TO_UK[w], (), ()) for w in words if w in US_TO_UK}
     for m in re.findall(r"\b[A-Za-z]{3,}iz(?:e|es|ed|ing|ation|ations)\b", text):
         stem = m.lower()
-        if not any(stem.startswith(x) for x in IZE_EXCEPTIONS) and not stem.startswith("citiz"):
-            us[stem] = re.sub(r"iz", "is", stem, count=1)
-    for k, v in sorted(us.items()):
-        rep.add("ERROR", f"British spelling: {k} -> {v}", word=(k, (), ()), pages=tpages)
+        if not any(stem.startswith(x) for x in IZE_EXCEPTIONS):
+            us[stem] = (re.sub(r"iz", "is", stem, count=1), (), ())
+    for w, (uk, before, after) in SPELLING_CONTEXT.items():
+        if w not in words:
+            continue
+        for m in re.finditer(rf"\b{w}\b", text, re.I):
+            prev = re.findall(r"[A-Za-z]+", text[max(0, m.start() - 40):m.start()])[-1:]
+            nxt = re.findall(r"[A-Za-z]+", text[m.end():m.end() + 40])[:1]
+            if not (prev and prev[0].lower() in before) and not (nxt and nxt[0].lower() in after):
+                skip_prev = before | {x.capitalize() for x in before}
+                skip_next = after | {x.capitalize() for x in after}
+                us[w] = (uk, skip_prev, skip_next)
+                break
+    for k, (v, skip_prev, skip_next) in sorted(us.items()):
+        rep.add("ERROR", f"British spelling: {k} -> {v}", word=(k, skip_prev, skip_next), pages=tpages)
 
     for c in dict.fromkeys(m.group(0) for m in re.finditer(r"\b[\w'-]+(?: [\w'-]+)?, and\b", text)):
         rep.add("ERROR", f"Comma before 'and': \"{c}\" -> \"{c.replace(', and', ' and')}\"", quote=c, pages=tpages)
@@ -920,6 +1186,8 @@ def language_rules(rep, text, tpages):
     for rx, advice in rules:
         for k in dict.fromkeys(m.group(0) for m in re.finditer(rx, text, re.I)):
             rep.add("WARN", f"Terminology: {advice} '{k}'", quote=k, pages=tpages)
+    for k in dict.fromkeys(m.group(0) for m in re.finditer(r"\b(?:en)?slav(?:e|es|ed|ery|ing|ish)\b", text, re.I)):
+        rep.add("ERROR", f"Terminology: do not use the term '{k}' - rephrase it", quote=k, pages=tpages)
     bare = [m for m in re.finditer(r"\bHanuman\b", text)
             if not re.search(r"(Lord|Sree|Sri)\s+$", text[max(0, m.start() - 6):m.start()])
             and not re.match(r"\s+(Swamy|Swami|Jayanthi|Jayanti)", text[m.end():m.end() + 10])]
@@ -1600,10 +1868,10 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true", help="list every paragraph with its section")
     ap.add_argument("--no-save", action="store_true", help="do not write <name>_proofcheck.txt or <name>_marked.pdf")
     ap.add_argument("--ai", action="store_true", help="use an AI model for the full checklist review (needs an API key)")
-    ap.add_argument("--provider", choices=["groq", "claude"], default=AI_PROVIDER,
+    ap.add_argument("--provider", choices=["gemini", "groq", "claude"], default=AI_PROVIDER,
                     help=f"AI service for --ai (default {AI_PROVIDER})")
     ap.add_argument("--model", default=None,
-                    help=f"model for --ai (default {GROQ_MODEL} on Groq, {AI_MODEL} on Claude)")
+                    help=f"model for --ai (default {GEMINI_MODEL} on Gemini, {GROQ_MODEL} on Groq, {AI_MODEL} on Claude)")
     a = ap.parse_args()
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1628,7 +1896,7 @@ def main():
         try:
             ai = AIChecker(Path(files[0]).resolve().parent / ".proofcheck_ai_cache.json", a.model, a.provider)
         except ImportError:
-            sys.exit("--provider claude needs the Anthropic SDK:  pip install anthropic")
+            sys.exit("--ai with Claude needs the Anthropic SDK:  pip install anthropic")
     stems = Counter(f.with_suffix("").resolve() for f in files)
     for f in files:
         word = f.suffix.lower() in WORD_TYPES
@@ -1642,7 +1910,7 @@ def main():
             print(f"Report saved: {out}\n")
     if ai:
         ai.save()
-        print(f"AI calls made ({ai.provider} {ai.model}): {ai.calls} (the rest came from the cache)")
+        print(ai.usage_text())
 
 
 if __name__ == "__main__":
