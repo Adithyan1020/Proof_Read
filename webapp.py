@@ -6,7 +6,7 @@ Start:   python webapp.py            (on Render this is the start command)
 Open:    http://localhost:8000        on this PC
          http://<this PC's IP>:8000   from other computers on the same network
 
-The AI review uses GEMINI_API_KEY, with GROQ_API_KEY as backup, from the .env file (or the environment,
+The AI review uses GROQ_API_KEY, with GEMINI_API_KEY as backup, from the .env file (or the environment,
 e.g. on Render).
 Uploaded files and results are kept in the web_jobs folder next to this script.
 """
@@ -356,7 +356,7 @@ const AI_READY = __AI_READY__, MAX_MB = __MAX_MB__;
 const $ = s => document.querySelector(s);
 let chosen = [];
 const ai = $("#ai");
-if (!AI_READY) { ai.disabled = true; $("#aiNote").textContent = "Not available: no Gemini key on the server (add GEMINI_API_KEY to .env, then restart the website)."; }
+if (!AI_READY) { ai.disabled = true; $("#aiNote").textContent = "Not available: no Groq key on the server (add GROQ_API_KEY to .env, then restart the website)."; }
 else ai.checked = true;
 
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}

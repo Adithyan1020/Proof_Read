@@ -22,7 +22,7 @@ Always checked (no API needed)
     'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
     name spellings
 
-With --ai (an AI model reads every temple; Google Gemini by default, Groq gpt-oss-120b as backup)
+With --ai (an AI model reads every temple; Groq gpt-oss-120b by default, Google Gemini as backup)
   * order: Introduction > History > Legend > Architecture > Festivals >
     Offerings > Timings > Key highlights, and missing sections
   * Introduction: 4-5+ sentences, location, main deity, significance
@@ -38,13 +38,14 @@ With --ai (an AI model reads every temple; Google Gemini by default, Groq gpt-os
 
 Usage:
     python proofcheck.py file1.pdf [file2.pdf ...]      (or a folder)
-    python proofcheck.py *.pdf --ai                     (full check with the AI: Gemini, Groq as backup)
-    python proofcheck.py *.pdf --ai --provider groq     (Groq only)
+    python proofcheck.py *.pdf --ai                     (full check with the AI: Groq, Gemini as backup)
+    python proofcheck.py *.pdf --ai --provider gemini   (Gemini first, Groq as backup)
     python proofcheck.py *.pdf --ai --provider claude   (use Claude Haiku instead)
     python proofcheck.py *.pdf -v                       (also list each paragraph and its section)
 
---ai with Gemini (default) needs   GEMINI_API_KEY=...   in the .env file next to this script, and
-             GROQ_API_KEY=gsk_...  for the backup, used when Gemini's limit is reached or it is down.
+--ai with Groq (default) needs   GROQ_API_KEY=gsk_...   in the .env file next to this script, and
+             GEMINI_API_KEY=...  for the backup, used when Groq's limit is reached, the entry is too
+             long for Groq, or Groq is down.
 --ai --provider claude needs:  pip install anthropic,  then  ant auth login  (or put the line
              ANTHROPIC_API_KEY=sk-ant-...  in the .env file).
 AI results are cached in .proofcheck_ai_cache.json next to the PDFs, so
@@ -218,12 +219,16 @@ COLOR_TOLERANCE = 24
 BULLET_CHARS = {"•", "", "", "�", "▪", "●", "◦", "", "-", "–", "*"}
 
 # ==================================================================== AI (--ai)
-AI_PROVIDER = "gemini"              # "gemini" (default, Groq as backup), "groq" or "claude"
-GEMINI_MODEL = "gemini-3.5-flash-lite"   # free tier; "gemini-3.8-flash" is stronger, also free
+AI_PROVIDER = "groq"                # "groq" (default), "gemini" or "claude"
+AI_BACKUP = {"groq": "gemini", "gemini": "groq"}   # used when the main AI cannot answer; {} = no backup
+GEMINI_MODELS = ["gemini-3.8-flash",     # free-tier models, best first; a model that is busy or at its
+                 "gemini-3.5-flash",     # daily limit hands over to the next one
+                 "gemini-3.5-flash-lite"]
+GEMINI_MODEL = GEMINI_MODELS[0]
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 GEMINI_WORKERS = 1                  # temples checked at the same time (the free tier allows few requests a minute)
 GEMINI_MAX_OUTPUT = 32768           # reply allowance, thinking included
-GEMINI_MAX_WAIT = 65                # on a per-minute limit, wait up to this many seconds before using Groq
+GEMINI_MAX_WAIT = 65                # on a per-minute limit, wait up to this many seconds before giving up
 GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_EFFORT = "low"                  # low keeps each request inside the free tier limit
@@ -717,25 +722,26 @@ class AIChecker:
         self.usage = {"calls": 0, "in": 0, "out": 0, "cost": 0.0, "backup": 0}
         self._usage_lock = threading.Lock()
         self._running = 0                         # requests sent and not yet answered
-        self.groq_key = os.environ.get("GROQ_API_KEY", "").strip()
-        self.groq_model = GROQ_MODEL
-        if provider == "gemini":
-            self.model = model or GEMINI_MODEL
-            self.gemini_key = os.environ.get("GEMINI_API_KEY", "").strip()
-            if not self.gemini_key:
-                sys.exit("--ai: no Gemini key found. Put the line   GEMINI_API_KEY=...\n"
-                         "     in the .env file next to proofcheck.py (or set it as an environment variable).")
-            self.gemini_out_until = 0.0           # Gemini's daily limit reached: use Groq until this time
-            self._ask = self._ask_gemini
-        elif provider == "groq":
-            self.model = self.groq_model = model or GROQ_MODEL
-            if not self.groq_key:
-                sys.exit("--ai: no Groq key found. Put the line   GROQ_API_KEY=gsk_...\n"
-                         "     in the .env file next to proofcheck.py (or set it as an environment variable).")
-            self._ask = self._ask_groq
-        else:
+        if provider == "claude":
             self._init_claude(model or AI_MODEL)
             self._ask = self._ask_claude
+            return
+        self.keys = {"groq": os.environ.get("GROQ_API_KEY", "").strip(),
+                     "gemini": os.environ.get("GEMINI_API_KEY", "").strip()}
+        self.models = {"groq": GROQ_MODEL, "gemini": GEMINI_MODEL}
+        self.models[provider] = self.model = model or self.models[provider]
+        if not self.keys[provider]:
+            name = "GROQ_API_KEY=gsk_..." if provider == "groq" else "GEMINI_API_KEY=..."
+            sys.exit(f"--ai: no {provider.title()} key found. Put the line   {name}\n"
+                     "     in the .env file next to proofcheck.py (or set it as an environment variable).")
+        backup = AI_BACKUP.get(provider)
+        self.chain = [provider] + ([backup] if backup and self.keys[backup] else [])
+        self.out_until = {"groq": 0.0, "gemini": 0.0}   # a provider at its limit is skipped until this time
+        self.out_why = {}
+        self.gemini_models = [model] if model and provider == "gemini" else GEMINI_MODELS
+        self.model_out_until = {}                       # Gemini model -> skipped until this time
+        self.gemini_answers = {}                        # Gemini model -> temples it checked
+        self._ask = self._ask_chain
 
     def _init_claude(self, model):
         import anthropic                          # only needed with the Claude provider
@@ -813,7 +819,11 @@ class AIChecker:
         line = (f"AI usage ({self.provider} {self.model}): {u['calls']} call(s), "
                 f"{u['in']:,} input + {u['out']:,} output tokens")
         if u["backup"]:
-            line += f"\n  {u['backup']} temple(s) checked by the Groq backup ({self.groq_model}) because Gemini could not answer"
+            b = AI_BACKUP[self.provider]
+            line += (f"\n  {u['backup']} temple(s) checked by the {b.title()} backup "
+                     f"because {self.provider.title()} could not answer")
+        if getattr(self, "gemini_answers", None):
+            line += "\n  Gemini models used: " + ", ".join(f"{m} {n}x" for m, n in self.gemini_answers.items())
         if self.provider != "claude" or self.model not in AI_PRICES:
             return line + "\n  cost: not tracked for this provider - see its billing page"
         each = u["cost"] / u["calls"]
@@ -832,10 +842,50 @@ class AIChecker:
             return self.pool.submit(lambda: (self.cache[k], None))
         return self.pool.submit(self._ask_within_limit, k, title, pars)
 
-    def _ask_gemini(self, k, title, pars):
-        """Gemini first; when its limit is reached (or it is down), the same temple goes to Groq."""
-        if time.time() < self.gemini_out_until:
-            return self._backup(k, title, pars, "Gemini's daily limit was reached earlier")
+    def _mark_out(self, name, seconds, why):
+        """Skip this provider for a while (its daily limit is reached, or its key is refused)."""
+        self.out_until[name] = time.time() + seconds
+        self.out_why[name] = why
+
+    def _ask_chain(self, k, title, pars):
+        """The main AI first; if it cannot answer (limit reached, entry too long, service down),
+        the same temple goes to the backup."""
+        errs = []
+        for i, name in enumerate(self.chain):
+            if time.time() < self.out_until[name]:
+                errs.append(f"{name.title()} skipped ({self.out_why[name]})")
+                continue
+            data, err = (self._call_groq if name == "groq" else self._call_gemini)(title, pars)
+            if data is not None:
+                self.cache[k] = data
+                if i:
+                    with self._usage_lock:
+                        self.usage["backup"] += 1
+                return data, None
+            errs.append(f"{name.title()}: {err}")
+        if len(self.chain) == 1 and self.provider in AI_BACKUP:
+            errs.append(f"no {AI_BACKUP[self.provider].upper()}_API_KEY set for the backup")
+        return None, "; ".join(errs)
+
+    def _call_gemini(self, title, pars):
+        """Try each Gemini model in turn: a model that is busy or at its daily limit hands over
+        to the next one (free-tier limits are counted per model)."""
+        errs = []
+        for model in self.gemini_models:
+            if time.time() < self.model_out_until.get(model, 0):
+                continue
+            data, err, next_model = self._call_gemini_model(model, title, pars)
+            if data is not None:
+                with self._usage_lock:
+                    self.gemini_answers[model] = self.gemini_answers.get(model, 0) + 1
+                return data, None
+            errs.append(f"{model} {err}")
+            if not next_model:
+                break
+        return None, "; ".join(errs) or "every model is at its daily limit"
+
+    def _call_gemini_model(self, model, title, pars):
+        """One Gemini model. Returns (data, error, whether the next model may help)."""
         import urllib.error
         import urllib.request
         article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
@@ -845,10 +895,10 @@ class AIChecker:
             "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": AI_SCHEMA,
                                  "maxOutputTokens": GEMINI_MAX_OUTPUT},
         }
-        url = GEMINI_URL.format(model=self.model)
+        url = GEMINI_URL.format(model=model)
         for attempt in range(3):
             req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
-                "Content-Type": "application/json", "x-goog-api-key": self.gemini_key})
+                "Content-Type": "application/json", "x-goog-api-key": self.keys["gemini"]})
             try:
                 with urllib.request.urlopen(req, timeout=300) as r:
                     resp = json.loads(r.read().decode("utf-8"))
@@ -863,67 +913,56 @@ class AIChecker:
                     quotas = " ".join(v.get("quotaId", "") for d in err.get("details", [])
                                       for v in d.get("violations", []))
                     if "PerDay" in quotas or "per day" in err.get("message", "").lower():
-                        self.gemini_out_until = time.time() + 3600      # try Gemini again in an hour
-                        return self._backup(k, title, pars, "Gemini's daily limit reached")
+                        self.model_out_until[model] = time.time() + 3600   # try this model again in an hour
+                        return None, "daily limit reached", True
                     wait = next((float(d["retryDelay"].rstrip("s")) for d in err.get("details", [])
                                  if "retryDelay" in d), 30.0)
                     if wait <= GEMINI_MAX_WAIT and attempt < 2:       # per-minute limit: wait, then retry
                         time.sleep(wait + 1)
                         continue
-                    return self._backup(k, title, pars, "Gemini rate limit")
-                if e.code == 402:                                    # prepaid credit used up
-                    self.gemini_out_until = time.time() + 3600
-                    return self._backup(k, title, pars, "Gemini credit used up (add credit in AI Studio)")
-                if e.code >= 500:
-                    return self._backup(k, title, pars, f"Gemini error {e.code}")
-                if e.code in (401, 403):                             # key not allowed: Groq for the rest of the run
-                    self.gemini_out_until = float("inf")
-                    return self._backup(k, title, pars, "Gemini rejected the API key (check GEMINI_API_KEY)")
-                return None, f"Gemini error {e.code}: {short(str(err.get('message', detail)), 160)}"
-            except (urllib.error.URLError, TimeoutError, OSError):
-                return self._backup(k, title, pars, "cannot reach Gemini")
+                    return None, "rate limit", True
+                if e.code == 402:
+                    self._mark_out("gemini", 3600, "credit used up")
+                    return None, "credit used up (add credit in AI Studio)", False
+                if e.code in (401, 403):
+                    self._mark_out("gemini", float("inf"), "key refused")
+                    return None, "the API key was refused (check GEMINI_API_KEY)", False
+                if e.code == 404:                                    # model withdrawn: skip it from now on
+                    self.model_out_until[model] = float("inf")
+                    return None, "model not available", True
+                if e.code >= 500:                                    # busy or down: next model
+                    return None, f"busy (error {e.code})", True
+                return None, f"error {e.code}: {short(str(err.get('message', detail)), 160)}", False
+            except (urllib.error.URLError, TimeoutError, OSError) as e:
+                return None, f"network error ({e})", False
         else:
-            return self._backup(k, title, pars, "Gemini rate limit")
+            return None, "rate limit", True
         self.calls += 1
         u = resp.get("usageMetadata") or {}
         self._record(u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0))
         cand = (resp.get("candidates") or [{}])[0]
         reason = cand.get("finishReason", "")
         if reason == "MAX_TOKENS":
-            return None, "response was cut off"
+            return None, "response was cut off", True
         text = "".join(pt.get("text", "") for pt in (cand.get("content") or {}).get("parts", []) if not pt.get("thought"))
         if not text:
-            return None, f"Gemini returned no answer ({reason or resp.get('promptFeedback', {}).get('blockReason', 'unknown')})"
+            return None, f"no answer ({reason or resp.get('promptFeedback', {}).get('blockReason', 'unknown')})", True
         try:
-            data = json.loads(text)
+            return json.loads(text), None, False
         except ValueError:
-            return None, "unreadable response"
-        self.cache[k] = data
-        return data, None
+            return None, "unreadable response", True
 
-    def _backup(self, k, title, pars, why):
-        """Check this temple with Groq instead."""
-        if not self.groq_key:
-            return None, f"{why}, and no GROQ_API_KEY is set for the backup"
-        data, err = self._ask_groq(k, title, pars)
-        if err:
-            return None, f"{why}; Groq backup also failed: {err}"
-        with self._usage_lock:
-            self.usage["backup"] += 1
-        return data, None
-
-    def _ask_groq(self, k, title, pars):
+    def _call_groq(self, title, pars):
         import urllib.error
         import urllib.request
         article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
         prompt = AI_SYSTEM + title + article + json.dumps(AI_SCHEMA)
         est_in = int(len(prompt) / 4.2)                      # rough token count (measured: ~4.5 chars a token)
         if est_in + AI_MIN_OUTPUT > GROQ_TPM:
-            return None, (f"entry too long for the Groq plan's {GROQ_TPM} tokens/minute "
-                          f"(about {est_in} tokens of text) - raise GROQ_TPM after upgrading, or use the Claude provider")
+            return None, (f"entry too long for the plan's {GROQ_TPM} tokens/minute (about {est_in} tokens of text)")
         out = AI_MAX_OUTPUT
         body = {
-            "model": self.groq_model,
+            "model": self.models["groq"],
             "reasoning_effort": GROQ_EFFORT,
             "max_completion_tokens": out,
             "temperature": 0.2,
@@ -935,7 +974,7 @@ class AIChecker:
         for attempt in range(6):
             body["max_completion_tokens"] = out
             req = urllib.request.Request(GROQ_URL, data=json.dumps(body).encode("utf-8"), method="POST", headers={
-                "Content-Type": "application/json", "Authorization": f"Bearer {self.groq_key}",
+                "Content-Type": "application/json", "Authorization": f"Bearer {self.keys['groq']}",
                 "User-Agent": "proofcheck/1.0"})
             try:
                 with urllib.request.urlopen(req, timeout=300) as r:
@@ -946,27 +985,35 @@ class AIChecker:
                 if e.code == 413 and out - 1500 >= AI_MIN_OUTPUT:   # too big for the plan: smaller reply allowance
                     out -= 1500
                     continue
-                if e.code == 429 and attempt < 5:          # rate limited: wait as told, then retry
-                    m = re.search(r"try again in ([\d.]+)s", detail)
-                    try:
-                        wait = float(m.group(1)) if m else float(e.headers.get("retry-after") or 0)
-                    except ValueError:
-                        wait = 0
-                    time.sleep(min((wait or 15 * (attempt + 1)) + 1, 90))
-                    continue
+                if e.code == 429:
+                    m = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", detail)
+                    wait = (int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + float(m.group(3) or 0)) if m else 0
+                    if not wait:
+                        try:
+                            wait = float(e.headers.get("retry-after") or 0)
+                        except ValueError:
+                            wait = 0
+                    if re.search(r"per day|\(TPD\)|\(RPD\)", detail) or wait > 90:   # daily limit: skip Groq a while
+                        self._mark_out("groq", max(wait, 600), "daily limit reached")
+                        return None, "daily limit reached"
+                    if attempt < 5:                                # per-minute limit: wait as told, then retry
+                        time.sleep((wait or 15 * (attempt + 1)) + 1)
+                        continue
+                    return None, "rate limit"
                 if e.code == 413:
-                    return None, f"entry too long for the Groq plan's {GROQ_TPM} tokens/minute limit"
+                    return None, f"entry too long for the plan's {GROQ_TPM} tokens/minute limit"
                 if e.code == 401:
-                    return None, "Groq rejected the API key (check GROQ_API_KEY)"
+                    self._mark_out("groq", float("inf"), "key refused")
+                    return None, "the API key was refused (check GROQ_API_KEY)"
                 try:
                     detail = json.loads(detail)["error"]["message"]
                 except (ValueError, KeyError, TypeError):
                     pass
-                return None, f"Groq error {e.code}: {short(str(detail), 160)}"
+                return None, f"error {e.code}: {short(str(detail), 160)}"
             except (urllib.error.URLError, TimeoutError, OSError) as e:
                 return None, f"network error ({e})"
         else:
-            return None, "rate limited - try again later"
+            return None, "rate limit"
         self.calls += 1
         u = resp.get("usage") or {}
         self._record(u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
@@ -974,11 +1021,9 @@ class AIChecker:
         if choice.get("finish_reason") == "length":
             return None, "response was cut off"
         try:
-            data = json.loads(choice["message"]["content"])
+            return json.loads(choice["message"]["content"]), None
         except (TypeError, ValueError, KeyError):
             return None, "unreadable response"
-        self.cache[k] = data
-        return data, None
 
     def _ask_claude(self, k, title, pars):
         article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
