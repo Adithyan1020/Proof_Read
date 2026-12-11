@@ -6,11 +6,10 @@ Start:   python webapp.py            (on Render this is the start command)
 Open:    http://localhost:8000        on this PC
          http://<this PC's IP>:8000   from other computers on the same network
 
-The AI review uses GROQ_API_KEY, with GEMINI_API_KEY as backup, from the .env file (or the environment,
-e.g. on Render).
+The AI review uses AICREDITS_API_KEY (Claude), with GROQ_API_KEY as free backup, from the .env file (or
+the environment, e.g. on Render).
 Uploaded files and results are kept in the web_jobs folder next to this script.
 """
-import json
 import os
 import queue
 import re
@@ -35,7 +34,7 @@ app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
 
 jobs = {}                       # job id -> state shown to the browser
-work = queue.Queue()            # one job at a time: keeps within the Groq rate limit
+work = queue.Queue()            # one job at a time
 ai_lock = threading.Lock()
 edit_lock = threading.Lock()    # one save of edited suggestions at a time
 _ai = None
@@ -67,7 +66,7 @@ def get_ai():
 def save_ai_cache():
     if _ai is not None:
         with ai_lock:
-            _ai.cache_path.write_text(json.dumps(_ai.cache, indent=1), encoding="utf-8")
+            _ai.save_cache()
 
 
 def safe_name(name):
@@ -356,7 +355,7 @@ const AI_READY = __AI_READY__, MAX_MB = __MAX_MB__;
 const $ = s => document.querySelector(s);
 let chosen = [];
 const ai = $("#ai");
-if (!AI_READY) { ai.disabled = true; $("#aiNote").textContent = "Not available: no Groq key on the server (add GROQ_API_KEY to .env, then restart the website)."; }
+if (!AI_READY) { ai.disabled = true; $("#aiNote").textContent = "Not available: no AI key on the server (add AICREDITS_API_KEY or GROQ_API_KEY to .env, then restart the website)."; }
 else ai.checked = true;
 
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
@@ -546,7 +545,8 @@ def main():
     print(f"  On this PC:            http://localhost:{PORT}")
     if ip:
         print(f"  From other computers:  http://{ip}:{PORT}   (same Wi-Fi / office network)")
-    print("  AI review:", f"available ({_ai.model})" if ai_ready() else f"OFF - {_ai_error}")
+    print("  AI review:", f"available ({' then '.join(pc.AI_NAMES[n] for n in _ai.chain)})" if ai_ready()
+          else f"OFF - {_ai_error}")
     print("Keep this window open while people use it. Close it to stop the website.")
     from waitress import serve
     serve(app, host="0.0.0.0", port=PORT, threads=8)

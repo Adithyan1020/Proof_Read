@@ -22,7 +22,7 @@ Always checked (no API needed)
     'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
     name spellings
 
-With --ai (an AI model reads every temple; Groq gpt-oss-120b by default, Google Gemini as backup)
+With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Groq as free backup)
   * order: Introduction > History > Legend > Architecture > Festivals >
     Offerings > Timings > Key highlights, and missing sections
   * Introduction: 4-5+ sentences, location, main deity, significance
@@ -38,16 +38,13 @@ With --ai (an AI model reads every temple; Groq gpt-oss-120b by default, Google 
 
 Usage:
     python proofcheck.py file1.pdf [file2.pdf ...]      (or a folder)
-    python proofcheck.py *.pdf --ai                     (full check with the AI: Groq, Gemini as backup)
-    python proofcheck.py *.pdf --ai --provider gemini   (Gemini first, Groq as backup)
-    python proofcheck.py *.pdf --ai --provider claude   (use Claude Haiku instead)
+    python proofcheck.py *.pdf --ai                     (full check with the AI)
+    python proofcheck.py *.pdf --ai --provider groq     (Groq only: free, but a weaker review)
     python proofcheck.py *.pdf -v                       (also list each paragraph and its section)
 
---ai with Groq (default) needs   GROQ_API_KEY=gsk_...   in the .env file next to this script, and
-             GEMINI_API_KEY=...  for the backup, used when Groq's limit is reached, the entry is too
-             long for Groq, or Groq is down.
---ai --provider claude needs:  pip install anthropic,  then  ant auth login  (or put the line
-             ANTHROPIC_API_KEY=sk-ant-...  in the .env file).
+--ai needs  pip install anthropic  and, in the .env file next to this script:
+    AICREDITS_API_KEY=...    Claude, the main AI (paid; stops at MONTHLY_LIMIT_INR a month)
+    GROQ_API_KEY=gsk_...     Groq, the free backup when Claude cannot answer
 AI results are cached in .proofcheck_ai_cache.json next to the PDFs, so
 re-running an unchanged document costs nothing.
 
@@ -219,40 +216,34 @@ COLOR_TOLERANCE = 24
 BULLET_CHARS = {"•", "", "", "�", "▪", "●", "◦", "", "-", "–", "*"}
 
 # ==================================================================== AI (--ai)
-AI_PROVIDER = "groq"                # "groq" (default), "gemini" or "claude"
-AI_BACKUP = {"groq": "gemini", "gemini": "groq"}   # used when the main AI cannot answer; {} = no backup
-GEMINI_MODELS = ["gemini-3.8-flash",     # free-tier models, best first; a model that is busy or at its
-                 "gemini-3.5-flash",     # daily limit hands over to the next one
-                 "gemini-3.5-flash-lite"]
-GEMINI_MODEL = GEMINI_MODELS[0]
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-GEMINI_WORKERS = 1                  # temples checked at the same time (the free tier allows few requests a minute)
-GEMINI_MAX_OUTPUT = 32768           # reply allowance, thinking included
-GEMINI_MAX_WAIT = 65                # on a per-minute limit, wait up to this many seconds before giving up
+# Main AI: Claude Haiku 5.5 through the aicredits.in gateway (paid in rupees, key AICREDITS_API_KEY).
+# Backup: Groq's free tier (key GROQ_API_KEY), used when Claude cannot answer: the monthly limit
+# is reached, the balance is used up, the service is down, or there is no key.
+AI_PROVIDER = "claude"              # main AI: "claude" or "groq"
+AI_BACKUP = "groq"                  # "" = no backup
+AI_LABEL = "AI"
+
+CLAUDE_MODEL = "claude-haiku-5-5"
+CLAUDE_BASE_URL = "https://api.aicredits.in"   # "" = Anthropic directly, with ANTHROPIC_API_KEY
+CLAUDE_EFFORT = "high"              # low / medium / high: how hard Claude thinks (thinking is billed as output)
+CLAUDE_WORKERS = 4                  # temples checked at the same time
+CLAUDE_MAX_OUTPUT = 32000           # reply allowance, thinking included
+# Rs per million tokens (input, output) on aicredits.in, checked 2026-12-11. They follow the
+# USD/INR rate: check aicredits.in/pricing now and then.
+CLAUDE_PRICES_INR = {
+    "claude-haiku-5-5": (9.75, 48.74),
+    "claude-sonnet-5-5": (194.96, 974.82),
+}
+MONTHLY_LIMIT_INR = 700             # no Claude requests once this month's spend reaches this (0 = no limit)
+LIMIT_RESERVE_INR = 1.0             # kept free for each request still running, so the limit is not overshot
+SPEND_FILE = Path(__file__).resolve().parent / ".proofcheck_ai_spend.json"   # spend per month, all runs
+
 GROQ_MODEL = "openai/gpt-oss-120b"
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-GROQ_EFFORT = "low"                  # low keeps each request inside the free tier limit
-AI_MAX_OUTPUT = 6000                # reply allowance; made smaller automatically if Groq refuses the request
-GROQ_TPM = 8000                     # tokens per minute on your Groq plan (free tier: 8000); raise if you upgrade
-AI_MIN_OUTPUT = 1800                # below this the review cannot fit, so the request is not sent
-AI_MODEL = "claude-haiku-5-5"       # used with --provider claude
-AI_EFFORT = "medium"                # low / medium / high: how hard the model thinks
-AI_LABEL = "AI"
-AI_WORKERS = 1                      # Groq: one temple at a time (the free tier allows 8,000 tokens a minute)
-CLAUDE_WORKERS = 4                  # Claude: temples checked at the same time
-# Claude prices in US$ per million tokens: (input, output) for prompts up to LONG_PROMPT tokens,
-# then for longer prompts. Checked 2026-12-10 at platform.claude.com/docs/en/about-claude/pricing.
-AI_PRICES = {
-    "claude-haiku-5-5": ((0.10, 0.50), (0.50, 2.50)),
-    "claude-sonnet-5-5": ((2.00, 10.00), (2.00, 10.00)),
-    "claude-opus-5-5": ((4.00, 20.00), (4.00, 20.00)),
-}
-LONG_PROMPT = 100_000
-MONTHLY_TEMPLES = 2000              # the cost summary also projects the cost for this many temples
-DAILY_LIMIT_INR = 100               # stop sending temples to Claude once today's spend reaches this (0 = no limit)
-USD_TO_INR = 90                     # exchange rate used for the limit; update it now and then
-AI_CALL_RESERVE_USD = 0.01          # kept free for each request still running, so the limit is not overshot
-SPEND_FILE = Path(__file__).resolve().parent / ".proofcheck_ai_spend.json"   # spend per day, shared by every run
+GROQ_EFFORT = "low"                 # low keeps each request inside the free tier limit
+GROQ_TPM = 8000                     # tokens per minute on the Groq plan (free tier: 8000)
+GROQ_MAX_OUTPUT = 6000              # reply allowance; made smaller automatically if Groq refuses the request
+GROQ_MIN_OUTPUT = 1800              # below this the review cannot fit, so the request is not sent
 AI_PROMPT_VERSION = "4"             # bump to invalidate cached results after editing the prompt
 
 AI_SYSTEM = f"""You are the editor of the reference book "Temples of Kerala - Unique Features". You check one temple entry against the house checklist below and report what an editor must fix.
@@ -345,6 +336,9 @@ AI_SCHEMA = {
                  "timings_order_issues", "content_issues", "language_issues"],
     "additionalProperties": False,
 }
+CLAUDE_TOOL = {"name": "report_review", "description": "Submit the checklist review of this temple entry.",
+               "input_schema": AI_SCHEMA, "strict": True}
+CLAUDE_TOOL_NOTE = "\n\nSubmit the review by calling the report_review tool once. Do not write it as text."
 
 # Keyword weights for the guess used without --ai (lower-case regexes)
 KEYWORDS = {
@@ -684,7 +678,7 @@ def keyword_structure(rep, pars, verbose, title_anchor):
             rep.lines.append(f"        p{p['page'] + 1:<3} [{i + 1:>2}] {p['section']:<13} {short(p['text'], 50)}")
 
 
-# ================================================================ CLAUDE CHECK
+# ================================================================== AI CHECK
 def load_dotenv(path=Path(__file__).resolve().parent / ".env"):
     """Read KEY=value lines from the .env file next to this script. Variables already set
     in the environment (e.g. on Render) win over the file."""
@@ -705,77 +699,71 @@ def load_dotenv(path=Path(__file__).resolve().parent / ".env"):
 
 load_dotenv()
 
+AI_NAMES = {"claude": "Claude", "groq": "Groq"}
+
 
 class AIChecker:
-    """Sends each temple to the AI for the checklist review. Results are cached on disk."""
+    """Sends each temple to the AI for the checklist review: the main AI first, the backup if it
+    cannot answer. Results are cached on disk, so an unchanged temple is never sent twice."""
 
     def __init__(self, cache_path, model=None, provider=AI_PROVIDER):
-        self.provider = provider
         self.cache_path = Path(cache_path)
         try:
             self.cache = json.loads(self.cache_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.cache = {}
-        workers = {"groq": AI_WORKERS, "gemini": GEMINI_WORKERS}.get(provider, CLAUDE_WORKERS)
-        self.pool = ThreadPoolExecutor(max_workers=workers)
-        self.calls = 0
-        self.usage = {"calls": 0, "in": 0, "out": 0, "cost": 0.0, "backup": 0}
-        self._usage_lock = threading.Lock()
-        self._running = 0                         # requests sent and not yet answered
-        if provider == "claude":
-            self._init_claude(model or AI_MODEL)
-            self._ask = self._ask_claude
-            return
-        self.keys = {"groq": os.environ.get("GROQ_API_KEY", "").strip(),
-                     "gemini": os.environ.get("GEMINI_API_KEY", "").strip()}
-        self.models = {"groq": GROQ_MODEL, "gemini": GEMINI_MODEL}
-        self.models[provider] = self.model = model or self.models[provider]
-        if not self.keys[provider]:
-            name = "GROQ_API_KEY=gsk_..." if provider == "groq" else "GEMINI_API_KEY=..."
-            sys.exit(f"--ai: no {provider.title()} key found. Put the line   {name}\n"
-                     "     in the .env file next to proofcheck.py (or set it as an environment variable).")
-        backup = AI_BACKUP.get(provider)
-        self.chain = [provider] + ([backup] if backup and self.keys[backup] else [])
-        self.out_until = {"groq": 0.0, "gemini": 0.0}   # a provider at its limit is skipped until this time
-        self.out_why = {}
-        self.gemini_models = [model] if model and provider == "gemini" else GEMINI_MODELS
-        self.model_out_until = {}                       # Gemini model -> skipped until this time
-        self.gemini_answers = {}                        # Gemini model -> temples it checked
-        self._ask = self._ask_chain
+        self.keys = {"claude": os.environ.get("AICREDITS_API_KEY" if CLAUDE_BASE_URL else "ANTHROPIC_API_KEY", ""),
+                     "groq": os.environ.get("GROQ_API_KEY", "")}
+        self.keys = {k: v.strip() for k, v in self.keys.items()}
+        self.models = {"claude": CLAUDE_MODEL, "groq": GROQ_MODEL}
+        if model:
+            self.models[provider] = model
+        wanted = [provider] + ([AI_BACKUP] if AI_BACKUP and AI_BACKUP != provider else [])
+        self.chain = [name for name in wanted if self.keys[name]]
+        if not self.chain:
+            sys.exit("--ai: no API key found. Put   AICREDITS_API_KEY=...   (Claude) and/or   GROQ_API_KEY=gsk_...\n"
+                     "     in the .env file next to proofcheck.py (or set them as environment variables).")
+        if self.chain[0] != provider:
+            print(f"Note: no key for {AI_NAMES[provider]}, so {AI_NAMES[self.chain[0]]} checks every temple.",
+                  file=sys.stderr)
+        self.provider = self.chain[0]
+        self.model = self.models[self.provider]
+        if "claude" in self.chain:
+            import anthropic                      # pip install anthropic
+            self.anthropic = anthropic
+            self.client = anthropic.Anthropic(api_key=self.keys["claude"], base_url=CLAUDE_BASE_URL or None)
+        self.pool = ThreadPoolExecutor(max_workers=CLAUDE_WORKERS if self.provider == "claude" else 1)
+        self.usage = {"calls": 0, "in": 0, "out": 0, "cost": 0.0, "paid": 0, "backup": 0}
+        self._lock = threading.Lock()
+        self._running = 0                         # Claude requests sent and not yet answered
+        self.skip = {}                            # provider -> (skipped until this time, reason)
 
-    def _init_claude(self, model):
-        import anthropic                          # only needed with the Claude provider
-        self.anthropic = anthropic
-        self.model = model
-        try:
-            self.client = anthropic.Anthropic()   # API key, or an `ant auth login` profile
-            self.client.models.retrieve(model)    # free call: checks credentials and model name
-        except (TypeError, anthropic.AuthenticationError):
-            sys.exit("--ai: no Claude API credentials found. Run `ant auth login` or set ANTHROPIC_API_KEY.")
-        except anthropic.NotFoundError:
-            sys.exit(f"--ai: model '{model}' not found.")
-        except anthropic.APIConnectionError:
-            sys.exit("--ai: cannot reach the Claude API (network error).")
+    def submit(self, title, pars):
+        raw = json.dumps([self.provider, self.model, CLAUDE_EFFORT if self.provider == "claude" else GROQ_EFFORT,
+                          AI_PROMPT_VERSION, title, [p["text"] for p in pars]])
+        k = hashlib.sha256(raw.encode("utf-8")).hexdigest()
+        if k in self.cache:
+            return self.pool.submit(lambda: (self.cache[k], None))
+        return self.pool.submit(self._ask, k, title, pars)
 
-    def _record(self, tokens_in, tokens_out, cache_read=0, cache_write=0):
-        """Add one request's tokens and cost to the running totals."""
-        price = AI_PRICES.get(self.model) if self.provider == "claude" else None
-        cost = 0.0
-        if price:
-            p_in, p_out = price[1] if tokens_in + cache_read + cache_write > LONG_PROMPT else price[0]
-            cost = (tokens_in * p_in + cache_write * p_in * 1.25 + cache_read * p_in * 0.1 + tokens_out * p_out) / 1e6
-        with self._usage_lock:
-            self.usage["calls"] += 1
-            self.usage["in"] += tokens_in + cache_read + cache_write
-            self.usage["out"] += tokens_out
-            self.usage["cost"] += cost
-            if cost:
-                spend = self._read_spend()
-                today = time.strftime("%Y-%m-%d")
-                spend = {d: v for d, v in spend.items() if d >= time.strftime("%Y-%m-%d", time.localtime(time.time() - 31 * 86400))}
-                spend[today] = spend.get(today, 0.0) + cost
-                SPEND_FILE.write_text(json.dumps(spend, indent=1), encoding="utf-8")
+    def _ask(self, k, title, pars):
+        user = f"Temple: {title}\n\n" + "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
+        errs = []
+        for i, name in enumerate(self.chain):
+            until, why = self.skip.get(name, (0, ""))
+            if time.time() < until:
+                errs.append(f"{AI_NAMES[name]}: {why}")
+                continue
+            data, err = (self._claude if name == "claude" else self._groq)(user)
+            if data is not None:
+                with self._lock:
+                    self.cache[k] = data
+                    self.usage["backup"] += bool(i)
+                return data, None
+            errs.append(f"{AI_NAMES[name]}: {err}")
+        return None, "; ".join(errs)
 
+    # ---------------------------------------------------------------- spend
     @staticmethod
     def _read_spend():
         try:
@@ -783,196 +771,107 @@ class AIChecker:
         except (OSError, ValueError):
             return {}
 
-    def spent_today(self):
-        """US$ spent on Claude today (local date), by every run on this computer."""
-        return self._read_spend().get(time.strftime("%Y-%m-%d"), 0.0)
+    def spent_this_month(self):
+        """Rs spent on Claude this month (local time), by every run on this computer."""
+        return self._read_spend().get(time.strftime("%Y-%m"), 0.0)
 
-    def _limited(self):
-        return self.provider == "claude" and self.model in AI_PRICES and DAILY_LIMIT_INR > 0
-
-    def _ask_within_limit(self, k, title, pars):
-        """Send the request only if today's spend, plus a reserve for requests still running,
-        stays under DAILY_LIMIT_INR."""
-        if self._limited():
-            with self._usage_lock:
-                spent = self.spent_today() * USD_TO_INR
-                reserve = (self._running + 1) * AI_CALL_RESERVE_USD * USD_TO_INR
-                if spent + reserve > DAILY_LIMIT_INR:
-                    return None, (f"daily AI limit reached (Rs {spent:.2f} of Rs {DAILY_LIMIT_INR} spent today) "
-                                  f"- try again tomorrow or raise DAILY_LIMIT_INR")
-                self._running += 1
-        try:
-            return self._ask(k, title, pars)
-        finally:
-            if self._limited():
-                with self._usage_lock:
-                    self._running -= 1
+    def _record(self, tokens_in, tokens_out, cost=0.0):
+        with self._lock:
+            u = self.usage
+            u["calls"] += 1
+            u["in"] += tokens_in
+            u["out"] += tokens_out
+            if cost:
+                u["cost"] += cost
+                u["paid"] += 1
+                spend = self._read_spend()
+                month = time.strftime("%Y-%m")
+                spend[month] = spend.get(month, 0.0) + cost
+                SPEND_FILE.write_text(json.dumps(spend, indent=1), encoding="utf-8")
 
     def usage_text(self, since=None):
         """Tokens and cost so far, or since an earlier copy of self.usage."""
-        with self._usage_lock:
+        with self._lock:
             u = dict(self.usage)
         if since:
             u = {k: u[k] - since.get(k, 0) for k in u}
         if not u["calls"]:
-            return f"AI usage ({self.provider} {self.model}): no AI calls (all results came from the cache)"
-        line = (f"AI usage ({self.provider} {self.model}): {u['calls']} call(s), "
-                f"{u['in']:,} input + {u['out']:,} output tokens")
+            return "AI usage: no AI answers (results came from the cache, or every request failed - see the report)"
+        lines = [f"AI usage ({AI_NAMES[self.provider]} {self.model}): {u['calls']} call(s), "
+                 f"{u['in']:,} input + {u['out']:,} output tokens"]
         if u["backup"]:
-            b = AI_BACKUP[self.provider]
-            line += (f"\n  {u['backup']} temple(s) checked by the {b.title()} backup "
-                     f"because {self.provider.title()} could not answer")
-        if getattr(self, "gemini_answers", None):
-            line += "\n  Gemini models used: " + ", ".join(f"{m} {n}x" for m, n in self.gemini_answers.items())
-        if self.provider != "claude" or self.model not in AI_PRICES:
-            return line + "\n  cost: not tracked for this provider - see its billing page"
-        each = u["cost"] / u["calls"]
-        text = (line + f" = ${u['cost']:.4f} (Rs {u['cost'] * USD_TO_INR:.2f})\n"
-                f"  about ${each:.4f} a temple; {MONTHLY_TEMPLES:,} temples would cost about "
-                f"${each * MONTHLY_TEMPLES:.2f} (Rs {each * MONTHLY_TEMPLES * USD_TO_INR:,.0f})")
-        if DAILY_LIMIT_INR > 0:
-            text += (f"\n  spent today: Rs {self.spent_today() * USD_TO_INR:.2f} of the Rs {DAILY_LIMIT_INR} "
-                     f"daily limit")
-        return text
+            lines.append(f"  {u['backup']} temple(s) checked by the {AI_NAMES[self.chain[-1]]} backup "
+                         f"because {AI_NAMES[self.provider]} could not answer")
+        if u["paid"]:
+            lines.append(f"  cost: Rs {u['cost']:.2f} (about Rs {u['cost'] / u['paid']:.2f} a temple)")
+        if "claude" in self.chain and MONTHLY_LIMIT_INR:
+            lines.append(f"  spent this month: Rs {self.spent_this_month():.2f} of the Rs {MONTHLY_LIMIT_INR} limit")
+        return "\n".join(lines)
 
-    def submit(self, title, pars):
-        raw = json.dumps([self.provider, self.model, AI_PROMPT_VERSION, AI_EFFORT, title, [p["text"] for p in pars]])
-        k = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-        if k in self.cache:
-            return self.pool.submit(lambda: (self.cache[k], None))
-        return self.pool.submit(self._ask_within_limit, k, title, pars)
-
-    def _mark_out(self, name, seconds, why):
-        """Skip this provider for a while (its daily limit is reached, or its key is refused)."""
-        self.out_until[name] = time.time() + seconds
-        self.out_why[name] = why
-
-    def _ask_chain(self, k, title, pars):
-        """The main AI first; if it cannot answer (limit reached, entry too long, service down),
-        the same temple goes to the backup."""
-        errs = []
-        for i, name in enumerate(self.chain):
-            if time.time() < self.out_until[name]:
-                errs.append(f"{name.title()} skipped ({self.out_why[name]})")
-                continue
-            data, err = (self._call_groq if name == "groq" else self._call_gemini)(title, pars)
-            if data is not None:
-                self.cache[k] = data
-                if i:
-                    with self._usage_lock:
-                        self.usage["backup"] += 1
-                return data, None
-            errs.append(f"{name.title()}: {err}")
-        if len(self.chain) == 1 and self.provider in AI_BACKUP:
-            errs.append(f"no {AI_BACKUP[self.provider].upper()}_API_KEY set for the backup")
-        return None, "; ".join(errs)
-
-    def _call_gemini(self, title, pars):
-        """Try each Gemini model in turn: a model that is busy or at its daily limit hands over
-        to the next one (free-tier limits are counted per model)."""
-        errs = []
-        for model in self.gemini_models:
-            if time.time() < self.model_out_until.get(model, 0):
-                continue
-            data, err, next_model = self._call_gemini_model(model, title, pars)
-            if data is not None:
-                with self._usage_lock:
-                    self.gemini_answers[model] = self.gemini_answers.get(model, 0) + 1
-                return data, None
-            errs.append(f"{model} {err}")
-            if not next_model:
-                break
-        return None, "; ".join(errs) or "every model is at its daily limit"
-
-    def _call_gemini_model(self, model, title, pars):
-        """One Gemini model. Returns (data, error, whether the next model may help)."""
-        import urllib.error
-        import urllib.request
-        article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
-        body = {
-            "systemInstruction": {"parts": [{"text": AI_SYSTEM}]},
-            "contents": [{"role": "user", "parts": [{"text": f"Temple: {title}\n\n{article}"}]}],
-            "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": AI_SCHEMA,
-                                 "maxOutputTokens": GEMINI_MAX_OUTPUT},
-        }
-        url = GEMINI_URL.format(model=model)
-        for attempt in range(3):
-            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), method="POST", headers={
-                "Content-Type": "application/json", "x-goog-api-key": self.keys["gemini"]})
-            try:
-                with urllib.request.urlopen(req, timeout=300) as r:
-                    resp = json.loads(r.read().decode("utf-8"))
-                break
-            except urllib.error.HTTPError as e:
-                detail = e.read().decode("utf-8", "replace")
-                try:
-                    err = json.loads(detail)["error"]
-                except (ValueError, KeyError, TypeError):
-                    err = {"message": detail}
-                if e.code == 429:
-                    quotas = " ".join(v.get("quotaId", "") for d in err.get("details", [])
-                                      for v in d.get("violations", []))
-                    if "PerDay" in quotas or "per day" in err.get("message", "").lower():
-                        self.model_out_until[model] = time.time() + 3600   # try this model again in an hour
-                        return None, "daily limit reached", True
-                    wait = next((float(d["retryDelay"].rstrip("s")) for d in err.get("details", [])
-                                 if "retryDelay" in d), 30.0)
-                    if wait <= GEMINI_MAX_WAIT and attempt < 2:       # per-minute limit: wait, then retry
-                        time.sleep(wait + 1)
-                        continue
-                    return None, "rate limit", True
-                if e.code == 402:
-                    self._mark_out("gemini", 3600, "credit used up")
-                    return None, "credit used up (add credit in AI Studio)", False
-                if e.code in (401, 403):
-                    self._mark_out("gemini", float("inf"), "key refused")
-                    return None, "the API key was refused (check GEMINI_API_KEY)", False
-                if e.code == 404:                                    # model withdrawn: skip it from now on
-                    self.model_out_until[model] = float("inf")
-                    return None, "model not available", True
-                if e.code >= 500:                                    # busy or down: next model
-                    return None, f"busy (error {e.code})", True
-                return None, f"error {e.code}: {short(str(err.get('message', detail)), 160)}", False
-            except (urllib.error.URLError, TimeoutError, OSError) as e:
-                return None, f"network error ({e})", False
-        else:
-            return None, "rate limit", True
-        self.calls += 1
-        u = resp.get("usageMetadata") or {}
-        self._record(u.get("promptTokenCount", 0), u.get("candidatesTokenCount", 0) + u.get("thoughtsTokenCount", 0))
-        cand = (resp.get("candidates") or [{}])[0]
-        reason = cand.get("finishReason", "")
-        if reason == "MAX_TOKENS":
-            return None, "response was cut off", True
-        text = "".join(pt.get("text", "") for pt in (cand.get("content") or {}).get("parts", []) if not pt.get("thought"))
-        if not text:
-            return None, f"no answer ({reason or resp.get('promptFeedback', {}).get('blockReason', 'unknown')})", True
+    # ---------------------------------------------------------------- Claude
+    def _claude(self, user):
+        a = self.anthropic
+        with self._lock:
+            spent = self.spent_this_month()
+            if MONTHLY_LIMIT_INR and spent + (self._running + 1) * LIMIT_RESERVE_INR > MONTHLY_LIMIT_INR:
+                return None, f"monthly limit reached (Rs {spent:.2f} of Rs {MONTHLY_LIMIT_INR} spent)"
+            self._running += 1
         try:
-            return json.loads(text), None, False
-        except ValueError:
-            return None, "unreadable response", True
+            # Not streamed (the gateway's stream events are malformed), and the review comes back
+            # through a tool, because the gateway drops output_config.format.
+            resp = self.client.messages.create(
+                model=self.models["claude"],
+                max_tokens=CLAUDE_MAX_OUTPUT,
+                timeout=600,
+                system=AI_SYSTEM + CLAUDE_TOOL_NOTE,
+                output_config={"effort": CLAUDE_EFFORT},
+                tools=[CLAUDE_TOOL],
+                tool_choice={"type": "auto"},          # auto, so Claude thinks before it reports
+                messages=[{"role": "user", "content": user}],
+            )
+        except a.AuthenticationError:
+            self.skip["claude"] = (float("inf"), "the API key was refused (check AICREDITS_API_KEY)")
+            return None, self.skip["claude"][1]
+        except a.APIStatusError as e:
+            if e.status_code == 402 or "balance" in str(e.message).lower():
+                self.skip["claude"] = (time.time() + 600, "balance used up - top up at aicredits.in")
+                return None, self.skip["claude"][1]
+            return None, f"error {e.status_code}: {short(str(e.message), 160)}"
+        except a.APIConnectionError:
+            return None, "network error"
+        except Exception as e:                        # anything unexpected: let the backup try
+            return None, f"unexpected error ({type(e).__name__}: {short(str(e), 100)})"
+        finally:
+            with self._lock:
+                self._running -= 1
+        price = CLAUDE_PRICES_INR.get(self.models["claude"])
+        u = resp.usage
+        self._record(u.input_tokens, u.output_tokens,
+                     (u.input_tokens * price[0] + u.output_tokens * price[1]) / 1e6 if price else 0.0)
+        if resp.stop_reason == "refusal":
+            return None, "the model declined this request"
+        if resp.stop_reason == "max_tokens":
+            return None, "response was cut off"
+        review = next((b.input for b in resp.content if b.type == "tool_use" and b.name == CLAUDE_TOOL["name"]), None)
+        return (review, None) if isinstance(review, dict) else (None, "no review in the response")
 
-    def _call_groq(self, title, pars):
+    # ---------------------------------------------------------------- Groq
+    def _groq(self, user):
         import urllib.error
         import urllib.request
-        article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
-        prompt = AI_SYSTEM + title + article + json.dumps(AI_SCHEMA)
-        est_in = int(len(prompt) / 4.2)                      # rough token count (measured: ~4.5 chars a token)
-        if est_in + AI_MIN_OUTPUT > GROQ_TPM:
-            return None, (f"entry too long for the plan's {GROQ_TPM} tokens/minute (about {est_in} tokens of text)")
-        out = AI_MAX_OUTPUT
+        est_in = int(len(AI_SYSTEM + user + json.dumps(AI_SCHEMA)) / 4.2)   # rough token count
+        if est_in + GROQ_MIN_OUTPUT > GROQ_TPM:
+            return None, f"entry too long for the plan's {GROQ_TPM} tokens/minute (about {est_in} tokens of text)"
         body = {
             "model": self.models["groq"],
             "reasoning_effort": GROQ_EFFORT,
-            "max_completion_tokens": out,
+            "max_completion_tokens": GROQ_MAX_OUTPUT,
             "temperature": 0.2,
-            "messages": [{"role": "system", "content": AI_SYSTEM},
-                         {"role": "user", "content": f"Temple: {title}\n\n{article}"}],
+            "messages": [{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": user}],
             "response_format": {"type": "json_schema",
                                 "json_schema": {"name": "temple_review", "strict": True, "schema": AI_SCHEMA}},
         }
         for attempt in range(6):
-            body["max_completion_tokens"] = out
             req = urllib.request.Request(GROQ_URL, data=json.dumps(body).encode("utf-8"), method="POST", headers={
                 "Content-Type": "application/json", "Authorization": f"Bearer {self.keys['groq']}",
                 "User-Agent": "proofcheck/1.0"})
@@ -982,29 +881,24 @@ class AIChecker:
                 break
             except urllib.error.HTTPError as e:
                 detail = e.read().decode("utf-8", "replace")
-                if e.code == 413 and out - 1500 >= AI_MIN_OUTPUT:   # too big for the plan: smaller reply allowance
-                    out -= 1500
+                if e.code == 413 and body["max_completion_tokens"] - 1500 >= GROQ_MIN_OUTPUT:
+                    body["max_completion_tokens"] -= 1500     # too big for the plan: smaller reply allowance
                     continue
                 if e.code == 429:
                     m = re.search(r"try again in (?:(\d+)h)?(?:(\d+)m)?(?:([\d.]+)s)?", detail)
                     wait = (int(m.group(1) or 0) * 3600 + int(m.group(2) or 0) * 60 + float(m.group(3) or 0)) if m else 0
-                    if not wait:
-                        try:
-                            wait = float(e.headers.get("retry-after") or 0)
-                        except ValueError:
-                            wait = 0
                     if re.search(r"per day|\(TPD\)|\(RPD\)", detail) or wait > 90:   # daily limit: skip Groq a while
-                        self._mark_out("groq", max(wait, 600), "daily limit reached")
+                        self.skip["groq"] = (time.time() + max(wait, 600), "daily limit reached")
                         return None, "daily limit reached"
-                    if attempt < 5:                                # per-minute limit: wait as told, then retry
+                    if attempt < 5:                            # per-minute limit: wait as told, then retry
                         time.sleep((wait or 15 * (attempt + 1)) + 1)
                         continue
                     return None, "rate limit"
+                if e.code == 401:
+                    self.skip["groq"] = (float("inf"), "the API key was refused (check GROQ_API_KEY)")
+                    return None, self.skip["groq"][1]
                 if e.code == 413:
                     return None, f"entry too long for the plan's {GROQ_TPM} tokens/minute limit"
-                if e.code == 401:
-                    self._mark_out("groq", float("inf"), "key refused")
-                    return None, "the API key was refused (check GROQ_API_KEY)"
                 try:
                     detail = json.loads(detail)["error"]["message"]
                 except (ValueError, KeyError, TypeError):
@@ -1014,7 +908,6 @@ class AIChecker:
                 return None, f"network error ({e})"
         else:
             return None, "rate limit"
-        self.calls += 1
         u = resp.get("usage") or {}
         self._record(u.get("prompt_tokens", 0), u.get("completion_tokens", 0))
         choice = resp["choices"][0]
@@ -1025,47 +918,14 @@ class AIChecker:
         except (TypeError, ValueError, KeyError):
             return None, "unreadable response"
 
-    def _ask_claude(self, k, title, pars):
-        article = "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
-        a = self.anthropic
-        try:
-            with self.client.messages.stream(
-                model=self.model,
-                max_tokens=64000,
-                system=AI_SYSTEM,
-                output_config={"effort": AI_EFFORT,
-                               "format": {"type": "json_schema", "schema": AI_SCHEMA}},
-                messages=[{"role": "user", "content": f"Temple: {title}\n\n{article}"}],
-            ) as stream:
-                resp = stream.get_final_message()
-        except a.AuthenticationError:
-            return None, "no valid credentials (run `ant auth login` or set ANTHROPIC_API_KEY)"
-        except a.RateLimitError:
-            return None, "rate limited - try again later"
-        except a.APIStatusError as e:
-            return None, f"API error {e.status_code}: {e.message}"
-        except a.APIConnectionError:
-            return None, "network error"
-        self.calls += 1
-        u = resp.usage
-        self._record(u.input_tokens, u.output_tokens,
-                     u.cache_read_input_tokens or 0, u.cache_creation_input_tokens or 0)
-        if resp.stop_reason == "refusal":
-            return None, "the model declined this request"
-        if resp.stop_reason == "max_tokens":
-            return None, "response was cut off"
-        text = next((b.text for b in resp.content if b.type == "text"), None)
-        try:
-            data = json.loads(text)
-        except (TypeError, ValueError):
-            return None, "unreadable response"
-        self.cache[k] = data
-        return data, None
+    def save_cache(self):
+        with self._lock:                          # answers may still be arriving
+            text = json.dumps(self.cache, indent=1)
+        self.cache_path.write_text(text, encoding="utf-8")
 
     def save(self):
         self.pool.shutdown(wait=True)
-        self.cache_path.write_text(json.dumps(self.cache, indent=1), encoding="utf-8")
-
+        self.save_cache()
 
 def para_numbers(numbers, n):
     return [int(x) - 1 for x in re.findall(r"\d+", numbers) if 0 < int(x) <= n]
@@ -1913,10 +1773,10 @@ def main():
     ap.add_argument("-v", "--verbose", action="store_true", help="list every paragraph with its section")
     ap.add_argument("--no-save", action="store_true", help="do not write <name>_proofcheck.txt or <name>_marked.pdf")
     ap.add_argument("--ai", action="store_true", help="use an AI model for the full checklist review (needs an API key)")
-    ap.add_argument("--provider", choices=["gemini", "groq", "claude"], default=AI_PROVIDER,
-                    help=f"AI service for --ai (default {AI_PROVIDER})")
+    ap.add_argument("--provider", choices=["claude", "groq"], default=AI_PROVIDER,
+                    help=f"main AI for --ai (default {AI_PROVIDER}; the other one is the backup)")
     ap.add_argument("--model", default=None,
-                    help=f"model for --ai (default {GEMINI_MODEL} on Gemini, {GROQ_MODEL} on Groq, {AI_MODEL} on Claude)")
+                    help=f"model for the main AI (default {CLAUDE_MODEL} on Claude, {GROQ_MODEL} on Groq)")
     a = ap.parse_args()
     try:
         sys.stdout.reconfigure(encoding="utf-8")
@@ -1941,7 +1801,7 @@ def main():
         try:
             ai = AIChecker(Path(files[0]).resolve().parent / ".proofcheck_ai_cache.json", a.model, a.provider)
         except ImportError:
-            sys.exit("--ai with Claude needs the Anthropic SDK:  pip install anthropic")
+            sys.exit("--ai needs the Anthropic SDK:  pip install anthropic")
     stems = Counter(f.with_suffix("").resolve() for f in files)
     for f in files:
         word = f.suffix.lower() in WORD_TYPES
