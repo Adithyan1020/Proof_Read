@@ -26,14 +26,16 @@ With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Gr
   * order: Introduction > History > Legend > Architecture > Festivals >
     Offerings > Timings > Key highlights, and missing sections
   * Introduction: 4-5+ sentences, location, main deity, significance
-  * History: 1-2 paragraphs, dates or periods, no legend mixed in, no unverified claims
-  * Legend: 1-2 paragraphs, concise
+  * History: dates or periods, no legend mixed in, no unverified claims
+  * Legend: given
   * Architecture: entrance > pathway > flagpost > mandapas > Nalambalam >
     path to Sreekovil > Sreekovil > art > main deity > sub deities
-  * Festivals: one paragraph at most, English and Malayalam months
-  * Offerings: 3-4 main offerings, one sentence each
+  * Festivals: English and Malayalam months, a short description of each
+  * Offerings: at least 3 main offerings, each described
   * Timings: the 8 items in order (opening ... closing pooja)
-  * grammar, punctuation, British English, unverified or over-elaborate content
+  * grammar, punctuation, British English, unverified claims
+  Long content is never flagged: more paragraphs, sentences, festivals or offerings than
+  the checklist suggests is fine. Only missing or too-short content is reported.
   Without --ai the section order is only a keyword guess.
 
 Usage:
@@ -83,10 +85,7 @@ SECTIONS = ["Introduction", "History", "Legend", "Architecture",
 BODY_SECTIONS = SECTIONS[:7]               # Key highlights is found from the layout
 
 INTRO_MIN_SENTENCES = 4
-HISTORY_MAX_PARAGRAPHS = 2
-LEGEND_MAX_PARAGRAPHS = 2
-FESTIVALS_MAX_PARAGRAPHS = 1
-OFFERINGS_RANGE = (3, 4)
+OFFERINGS_MIN = 3                   # long content is never flagged: these are minimums only
 MIN_PHOTOS = 7
 
 ARCHITECTURE_ORDER = ["Entrance", "Pathway to the temple", "Flagpost / Dwajasthambam",
@@ -108,6 +107,7 @@ KEY_HIGHLIGHT_ITEMS = {
                                          r"prohibit|permitted|mobile phone|footwear",
     "contact details": r"contact|phone|\+91|\b\d{10,}\b",
 }
+KEY_HIGHLIGHT_OPTIONAL = {"special instructions for devotees"}   # a warning, not an error, if missing
 MAPS_URL_RE = re.compile(r"https?://(maps\.app\.goo\.gl|goo\.gl/maps|www\.google\.[a-z.]+/maps)/\S+")
 SUBTITLE_RE = re.compile(r"^[A-Z][\w'\- ]*(, [A-Z][\w'\- ]*)*, Dist\. [A-Z][a-z]+\.?$")
 SUBTITLE_ENDS_WITH_PERIOD = True
@@ -244,7 +244,7 @@ GROQ_EFFORT = "low"                 # low keeps each request inside the free tie
 GROQ_TPM = 8000                     # tokens per minute on the Groq plan (free tier: 8000)
 GROQ_MAX_OUTPUT = 6000              # reply allowance; made smaller automatically if Groq refuses the request
 GROQ_MIN_OUTPUT = 1800              # below this the review cannot fit, so the request is not sent
-AI_PROMPT_VERSION = "4"             # bump to invalidate cached results after editing the prompt
+AI_PROMPT_VERSION = "6"             # bump to invalidate cached results after editing the prompt
 
 AI_SYSTEM = f"""You are the editor of the reference book "Temples of Kerala - Unique Features". You check one temple entry against the house checklist below and report what an editor must fix.
 
@@ -256,19 +256,19 @@ Order of content: Introduction, History, Legend, Architecture, Festivals, Offeri
 
 Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance.
 
-History: one large paragraph or two paragraphs. Only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales. No unverified historical claims presented as fact.
+History: only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales. No unverified historical claims presented as fact.
 
-Legend: one or two paragraphs. More than one important legend may be given. Precise and concise, without long explanations (for example, the meaning of mantras or their parts is not needed).
+Legend: the important legend or legends of the temple.
 
 Architecture: describe in this order: {"; ".join(ARCHITECTURE_ORDER)}. The main deity and the sub deities belong at the end of the architecture section. Items that do not exist at a temple may be absent.
 
-Festivals: the important festivals and auspicious days, each with the English month and the Malayalam month, a short description of each, and the religious or traditional significance of important days. One large paragraph at most.
+Festivals: the important festivals and auspicious days, each with the English month and the Malayalam month, a short description of each, and the religious or traditional significance of important days.
 
-Offerings: 3 or 4 main offerings, one sentence each describing it.
+Offerings: at least 3 main offerings, each with a short description. Other offerings may be listed by name only.
 
 Timings, in this order: {"; ".join(TIMING_ORDER)}.
 
-General: factual and concise, suitable for a reliable reference. No assumptions or unverified claims presented as fact. No unnecessary detail on rituals, mantras or traditional explanations. British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
+General: factual, suitable for a reliable reference. No assumptions or unverified claims presented as fact. British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
 
 HOW TO REPORT
 
@@ -277,11 +277,13 @@ HOW TO REPORT
 - misplaced: content that sits in the wrong place in the section order, with paragraph numbers, the section it belongs to, and where it should go. A brief cross-reference is not misplaced.
 - introduction: whether the introduction gives the location, the main deity and the significance.
 - architecture_issues: items described out of the required order, or main deity / sub deities placed outside the end of the architecture section.
-- festival_issues: festivals without an English month or a Malayalam month, without a short description, or a festivals section longer than one large paragraph.
-- offerings_count: how many distinct main offerings are described. offerings_issues: offerings lacking a description, or descriptions much longer than one sentence each.
+- festival_issues: festivals without an English month or a Malayalam month, or without a short description.
+- offerings_count: how many distinct main offerings are described. offerings_issues: main offerings lacking a description (other offerings named in a list need none).
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
-- content_issues: history mixed with legend; unverified claims stated as fact; unnecessary elaboration of rituals, mantras or explanations; wording that is not concise. Quote the exact words.
+- content_issues: history mixed with legend; unverified claims stated as fact. Quote the exact words.
 - language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings and the comma before "and"; those are checked separately.
+
+LENGTH IS NEVER A PROBLEM: never report a section, paragraph, sentence or description for being long, detailed or not concise, or for having more paragraphs, sentences, festivals or offerings than the checklist suggests. Report only content that is missing or too short.
 
 Report only real problems. Return empty lists when a part is fine."""
 
@@ -317,8 +319,7 @@ AI_SCHEMA = {
         "content_issues": {"type": "array", "items": {
             "type": "object",
             "properties": {"category": {"type": "string", "enum": [
-                               "history mixed with legend", "unverified claim",
-                               "unnecessary elaboration", "not concise", "other"]},
+                               "history mixed with legend", "unverified claim", "other"]},
                            "quote": {"type": "string"},
                            "problem": {"type": "string"}},
             "required": ["category", "quote", "problem"], "additionalProperties": False}},
@@ -947,18 +948,9 @@ def section_rules(rep, pars, title_anchor):
     if idx["Introduction"] and n < INTRO_MIN_SENTENCES:
         rep.add("ERROR", f"Introduction: {n} sentence(s) - checklist asks for at least {INTRO_MIN_SENTENCES}-5",
                 anchor=at("Introduction"))
-    if len(idx["History"]) > HISTORY_MAX_PARAGRAPHS:
-        rep.add("WARN", f"History: {len(idx['History'])} paragraphs - checklist asks for one large paragraph or two",
-                anchor=at("History"))
     if idx["History"] and not re.search(DATE_OR_PERIOD, text_of("History"), re.I):
         rep.add("WARN", "History: no years, dates or historical periods mentioned", anchor=at("History"))
-    if len(idx["Legend"]) > LEGEND_MAX_PARAGRAPHS:
-        rep.add("WARN", f"Legend: {len(idx['Legend'])} paragraphs - checklist asks for one or two, kept concise",
-                anchor=at("Legend"))
     fest = text_of("Festivals")
-    if len(idx["Festivals"]) > FESTIVALS_MAX_PARAGRAPHS:
-        rep.add("WARN", f"Festivals: {len(idx['Festivals'])} paragraphs - checklist allows one large paragraph at most",
-                anchor=at("Festivals"))
     if fest:
         has_ml, has_en = re.search(MALAYALAM_MONTHS, fest), re.search(ENGLISH_MONTHS, fest)
         msg = ("Malayalam months given without the English months" if has_ml and not has_en else
@@ -1026,10 +1018,9 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
         rep.add("WARN", f"Festivals: {issue}", anchor=at("Festivals"))
 
     # offerings
-    lo, hi = OFFERINGS_RANGE
-    if not lo <= data["offerings_count"] <= hi:
-        rep.add("WARN", f"Offerings: {data['offerings_count']} main offerings described - checklist asks for {lo}-{hi}",
-                anchor=at("Offerings"))
+    if data["offerings_count"] < OFFERINGS_MIN:
+        rep.add("WARN", f"Offerings: {data['offerings_count']} main offering(s) described - checklist asks for at least "
+                        f"{OFFERINGS_MIN}", anchor=at("Offerings"))
     for issue in data["offerings_issues"]:
         rep.add("WARN", f"Offerings: {issue}", anchor=at("Offerings"))
 
@@ -1169,6 +1160,18 @@ def key_highlights_missing(kh_text):
     """Checklist items not found in the Key highlights text (map link checked separately).
     Distances from nearby towns are an optional extra and are not required."""
     return [k for k, rx in KEY_HIGHLIGHT_ITEMS.items() if not re.search(rx, kh_text, re.I)]
+
+
+def report_key_highlights(rep, missing, rects):
+    """Missing items are errors, except ones not every temple has, which are warnings."""
+    required = [m for m in missing if m not in KEY_HIGHLIGHT_OPTIONAL]
+    optional = [m for m in missing if m in KEY_HIGHLIGHT_OPTIONAL]
+    if required:
+        rep.add("ERROR", "Key highlights missing: " + "; ".join(required), rects=rects)
+    if optional:
+        rep.add("WARN", "Key highlights missing (not every temple has this): " + "; ".join(optional), rects=rects)
+    if not missing:
+        rep.add("OK", "Key highlights complete")
 
 
 def name_variants(rep, title, text, pages):
@@ -1344,10 +1347,7 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
             elif not MAPS_URL_RE.search(urls[0][1]["text"].strip()):
                 rep.add("ERROR", f"Map link is not a Google Maps link: {urls[0][1]['text'].strip()}",
                         rects=[(urls[0][0], pymupdf.Rect(urls[0][1]["bbox"]))])
-            if missing:
-                rep.add("ERROR", "Key highlights missing: " + "; ".join(missing), rects=kh_rect)
-            else:
-                rep.add("OK", "Key highlights complete")
+            report_key_highlights(rep, missing, kh_rect)
 
         # photographs
         photos = set()
@@ -1713,10 +1713,7 @@ def check_word(path, verbose=False, ai=None, marked_path=None):
                 missing.append("map link")
             elif not any(MAPS_URL_RE.search(u) for u in links):
                 rep.add("ERROR", f"Map link is not a Google Maps link: {links[0]}", rects=kh_loc)
-            if missing:
-                rep.add("ERROR", "Key highlights missing: " + "; ".join(missing), rects=kh_loc)
-            else:
-                rep.add("OK", "Key highlights complete")
+            report_key_highlights(rep, missing, kh_loc)
             photos -= kh_photos                      # a map screenshot is not a temple photograph
         if photos < MIN_PHOTOS:
             rep.add("ERROR", f"Only {photos} photograph(s) - checklist asks for at least {MIN_PHOTOS}-8",
