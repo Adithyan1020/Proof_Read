@@ -257,264 +257,526 @@ PAGE = r"""<!DOCTYPE html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Temple entry proof-check</title>
 <style>
-  :root{--bg:#f6f5f2;--card:#fff;--ink:#1f2328;--muted:#656d76;--line:#e3e1dc;--accent:#9a3412;
-        --err:#b42318;--errbg:#fdecea;--warn:#8a5a00;--warnbg:#fff6db;--ok:#1a7f37;--okbg:#e9f7ee;--info:#475467;--infobg:#f1f3f5}
+  :root{--bg:#f5f4f1;--card:#fff;--ink:#1f2328;--muted:#5f6670;--line:#e4e1db;--soft:#faf9f7;--accent:#9a3412;--accent2:#c2410c;
+        --err:#b42318;--errbg:#fdecea;--warn:#8a5a00;--warnbg:#fff4d6;--ok:#1a7f37;--okbg:#e7f6ec;--info:#475467;--infobg:#eef1f4}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
+  button,input,select,textarea{font:inherit;color:inherit}
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
   header{background:#fff;border-bottom:1px solid var(--line)}
-  .wrap{max-width:1000px;margin:0 auto;padding:0 20px}
-  header .wrap{display:flex;align-items:baseline;gap:14px;padding-top:18px;padding-bottom:16px}
+  header .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:16px;padding-bottom:14px;flex-wrap:wrap}
   h1{font-size:20px;margin:0}
-  header p{margin:0;color:var(--muted);font-size:14px}
-  main{padding:24px 0 60px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px;margin-bottom:18px}
-  #drop{border:2px dashed #c9c5bd;border-radius:10px;padding:34px 20px;text-align:center;cursor:pointer;transition:.15s}
-  #drop.over{border-color:var(--accent);background:#fff7f2}
-  #drop strong{display:block;font-size:16px;margin-bottom:4px}
+  header p{margin:2px 0 0;color:var(--muted);font-size:14px}
+  .linkbtn{background:none;border:0;color:var(--accent);cursor:pointer;padding:4px 2px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+  .linkbtn:hover{color:var(--accent2)}
+  main{padding:22px 0 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px}
+  .steps{display:flex;gap:18px;flex-wrap:wrap;margin:0 0 16px;padding:0;list-style:none;color:var(--muted);font-size:14px}
+  .steps li{display:flex;align-items:center;gap:8px}
+  .steps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#fff;font-size:12px}
+  #help{display:none;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:16px;font-size:14px}
+  #help.show{display:block}
+  #help ul{margin:6px 0 0;padding-left:20px}
+  #help li{margin:3px 0}
+  /* upload */
+  #drop{border:2px dashed #c9c4bb;border-radius:12px;padding:30px 20px;text-align:center;cursor:pointer;transition:.15s;background:var(--soft)}
+  #drop:hover,#drop:focus{border-color:var(--accent);outline:none}
+  #drop.over{border-color:var(--accent);background:#fff4ec}
+  #drop svg{width:38px;height:38px;color:var(--accent);margin-bottom:6px}
+  #drop strong{display:block;font-size:16px}
   #drop span{color:var(--muted);font-size:14px}
-  #chosen{margin:12px 0 0;padding:0;list-style:none;font-size:14px}
-  #chosen li{padding:4px 0;border-bottom:1px solid var(--line)}
-  .row{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px}
-  label.ai{display:flex;gap:8px;align-items:flex-start;font-size:14px;max-width:620px}
-  label.ai small{color:var(--muted);display:block}
-  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 20px;font:inherit;font-weight:600;cursor:pointer}
-  button:disabled{background:#c9c5bd;cursor:default}
+  .browse{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+  #chosen{margin:14px 0 0;padding:0;list-style:none}
+  #chosen li{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;font-size:14px}
+  #chosen .fn{flex:1;word-break:break-all}
+  #chosen .sz{color:var(--muted);white-space:nowrap}
+  .ext{font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;background:var(--infobg);color:var(--info);text-transform:uppercase}
+  .ext.pdf{background:var(--errbg);color:var(--err)}
+  .ext.doc,.ext.docx{background:#e6eefb;color:#1f4fa3}
+  .iconbtn{background:none;border:0;border-radius:6px;color:var(--muted);cursor:pointer;padding:2px 7px;font-size:18px;line-height:1}
+  .iconbtn:hover{background:#f0eee9;color:var(--err)}
+  .options{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:16px}
+  .switch{display:flex;gap:12px;align-items:flex-start;cursor:pointer;max-width:640px}
+  .switch input{position:absolute;opacity:0}
+  .track{flex:none;width:42px;height:24px;border-radius:12px;background:#cfcac1;position:relative;transition:.15s;margin-top:2px}
+  .track::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.15s;box-shadow:0 1px 2px #0003}
+  .switch input:checked+.track{background:var(--accent)}
+  .switch input:checked+.track::after{left:21px}
+  .switch input:focus-visible+.track{outline:2px solid var(--accent);outline-offset:2px}
+  .switch input:disabled+.track{opacity:.5}
+  .switch b{display:block;font-size:15px}
+  .switch small{display:block;color:var(--muted);font-size:13px}
+  .primary{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:11px 24px;font-weight:600;cursor:pointer;font-size:15px}
+  .primary:hover{background:var(--accent2)}
+  .primary:disabled{background:#cfcac1;cursor:default}
   .msg{color:var(--err);font-size:14px;margin-top:10px}
-  .file h2{font-size:17px;margin:0 0 4px;word-break:break-word}
-  .meta{color:var(--muted);font-size:14px;display:flex;gap:14px;flex-wrap:wrap;align-items:center}
-  .pill{border-radius:999px;padding:1px 10px;font-size:13px;font-weight:600}
-  .pill.e{background:var(--errbg);color:var(--err)} .pill.w{background:var(--warnbg);color:var(--warn)}
-  .dl{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0 4px}
-  .dl a{border:1px solid var(--line);border-radius:8px;padding:7px 14px;color:var(--ink);text-decoration:none;font-size:14px;background:#fafaf8}
-  .dl a:hover{border-color:var(--accent)}
-  .filters{display:flex;gap:6px;margin:14px 0 4px}
-  .filters button{background:#fff;color:var(--ink);border:1px solid var(--line);padding:5px 12px;font-weight:500;font-size:13px}
-  .filters button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-  details{border-top:1px solid var(--line);padding:10px 0}
-  summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px}
-  summary::-webkit-details-marker{display:none}
-  summary .c{font-weight:500;font-size:13px;color:var(--muted);white-space:nowrap}
-  ul.issues{list-style:none;margin:10px 0 0;padding:0}
-  ul.issues li{display:grid;grid-template-columns:64px 1fr;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
-  ul.issues li:last-child{border-bottom:0}
-  .tag{font-size:11px;font-weight:700;text-transform:uppercase;border-radius:5px;padding:2px 0;text-align:center;height:fit-content}
+  .msg:empty{display:none}
+  .note{border-radius:10px;padding:10px 14px;font-size:14px;margin-bottom:14px;background:var(--warnbg);color:var(--warn)}
+  /* file card */
+  .file h2{font-size:18px;margin:0;word-break:break-word}
+  .filehead{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
+  .sub{color:var(--muted);font-size:13px;margin-top:2px}
+  .totals{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;align-items:center}
+  .chip{border-radius:999px;padding:2px 11px;font-size:13px;font-weight:600;white-space:nowrap}
+  .chip.e{background:var(--errbg);color:var(--err)} .chip.w{background:var(--warnbg);color:var(--warn)}
+  .chip.ok{background:var(--okbg);color:var(--ok)} .chip.n{background:var(--infobg);color:var(--info);font-weight:500}
+  .dl{display:flex;gap:8px;flex-wrap:wrap}
+  .dl a{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:9px;padding:8px 14px;color:var(--ink);
+        text-decoration:none;font-size:14px;background:#fff;font-weight:600}
+  .dl a:hover{border-color:var(--accent);color:var(--accent)}
+  .dl a.main{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .dl a.main:hover{background:#000;color:#fff}
+  .dl svg{width:16px;height:16px}
+  .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0 10px;padding-top:14px;border-top:1px solid var(--line)}
+  .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden}
+  .seg button{background:#fff;border:0;border-right:1px solid var(--line);padding:6px 12px;cursor:pointer;font-size:13px}
+  .seg button:last-child{border-right:0}
+  .seg button.on{background:var(--ink);color:#fff}
+  .search{flex:1;min-width:180px;border:1px solid var(--line);border-radius:9px;padding:6px 12px;font-size:14px}
+  .search:focus,.addrow input:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+  .progress{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--muted);margin:4px 0 8px}
+  .bar{flex:1;max-width:240px;height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--ok);width:0;transition:.2s}
+  .edithelp{font-size:13px;color:var(--muted);margin:0 0 8px}
+  /* temple sections */
+  details.sec{border:1px solid var(--line);border-left:5px solid var(--ok);border-radius:10px;margin-bottom:8px;background:#fff}
+  details.sec.has-e{border-left-color:var(--err)} details.sec.has-w{border-left-color:#e0a800}
+  details.sec>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:12px;padding:10px 14px}
+  details.sec>summary::-webkit-details-marker{display:none}
+  .chev{flex:none;width:16px;height:16px;transition:.15s;color:var(--muted)}
+  details.sec[open] .chev{transform:rotate(90deg)}
+  .num{flex:none;font-weight:700;font-size:13px;background:var(--infobg);color:var(--info);border-radius:6px;padding:1px 8px}
+  .tname{flex:1;font-weight:600;min-width:0}
+  .tname small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+  .counts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .counts .chip{font-size:12px;padding:1px 9px}
+  .secbody{padding:0 14px 12px 42px}
+  ul.issues{list-style:none;margin:0;padding:0}
+  ul.issues li{display:grid;grid-template-columns:22px 62px 1fr auto;gap:10px;align-items:start;padding:9px 0;border-top:1px solid #f0ede8;font-size:14px}
+  ul.issues li:first-child{border-top:0}
+  .fix{margin:3px 0 0;width:16px;height:16px;accent-color:var(--ok);cursor:pointer}
+  .tag{font-size:11px;font-weight:700;text-transform:uppercase;border-radius:5px;padding:2px 0;text-align:center;letter-spacing:.02em;border:0}
   .ERROR .tag{background:var(--errbg);color:var(--err)} .WARN .tag{background:var(--warnbg);color:var(--warn)}
   .OK .tag{background:var(--okbg);color:var(--ok)} .INFO .tag{background:var(--infobg);color:var(--info)}
-  .where{display:block;color:var(--muted);font-size:13px;margin-top:2px}
-  .editable ul.issues li{grid-template-columns:64px 1fr 28px}
-  .editable .t{outline:none;border-radius:4px;padding:1px 3px;margin:-1px -3px;display:inline-block;min-width:40px}
-  .editable .t:hover{background:#f4f2ee} .editable .t:focus{background:#fff;box-shadow:0 0 0 2px var(--accent)}
   .editable .ERROR .tag,.editable .WARN .tag{cursor:pointer}
-  .x{background:none;color:var(--muted);border:0;padding:0 4px;font-size:18px;line-height:1;font-weight:400;height:fit-content}
-  .x:hover{color:var(--err);background:none}
-  .addrow{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-  .addrow select,.addrow input{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff}
+  .editable .ERROR .tag:hover,.editable .WARN .tag:hover{outline:1px solid currentColor}
+  .lbl{font-weight:600}
+  .old{background:var(--errbg);color:var(--err);text-decoration:line-through;text-decoration-thickness:1px;border-radius:3px;padding:0 3px}
+  .new{background:var(--okbg);color:var(--ok);border-radius:3px;padding:0 3px;font-weight:600}
+  .arrow{color:var(--muted);margin:0 4px}
+  .why{color:var(--muted)}
+  .quote{font-style:italic;background:var(--soft);border-radius:3px;padding:0 3px}
+  .where{display:inline-block;margin-top:3px;color:var(--muted);font-size:12px;background:var(--soft);border:1px solid var(--line);border-radius:5px;padding:0 6px}
+  .acts{display:flex;gap:2px;opacity:.35;transition:.15s}
+  li:hover .acts,li:focus-within .acts{opacity:1}
+  .acts .iconbtn{font-size:15px;padding:3px 6px}
+  .acts .iconbtn.ed:hover{color:var(--accent)}
+  li.fixed .txt{opacity:.5;text-decoration:line-through}
+  li.fixed .tag{opacity:.5}
+  textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:14px;resize:vertical}
+  .edhint{font-size:12px;color:var(--muted)}
+  .addrow{display:none;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .addrow.show{display:flex}
+  .addrow select,.addrow input{border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:14px;background:#fff}
   .addrow input{flex:1;min-width:200px}
-  .addrow button{padding:5px 14px;font-size:14px}
+  .addrow .primary{padding:6px 16px;font-size:14px}
+  .addlink{margin-top:6px}
+  .empty{color:var(--muted);font-size:14px;padding:8px 0}
   .saved{font-size:13px;color:var(--muted)} .saved.bad{color:var(--err)}
-  .edithelp{font-size:13px;color:var(--muted);margin:6px 0 0}
-  .hide-WARN .WARN,.hide-OK .OK,.hide-INFO .INFO{display:none}
-  .status{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:14px}
-  .spin{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite}
+  .hidden{display:none!important}
+  .status{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:14px;margin-top:12px}
+  .status b{color:var(--ink);font-weight:600}
+  .spin{flex:none;width:18px;height:18px;border:2px solid var(--line);border-top-color:var(--accent);border-radius:50%;animation:s 1s linear infinite}
   @keyframes s{to{transform:rotate(360deg)}}
-  .failed{color:var(--err)}
-  .help{font-size:14px;color:var(--muted)}
-  .help b{color:var(--ink)}
+  .failed{color:var(--err);margin-top:10px}
+  #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 16px;
+         font-size:14px;display:flex;gap:14px;align-items:center;box-shadow:0 6px 20px #0003;z-index:9}
+  #toast button{background:none;border:0;color:#ffb37a;font-weight:700;cursor:pointer}
+  @media (max-width:640px){
+    .secbody{padding:0 10px 10px}
+    ul.issues li{grid-template-columns:20px 54px 1fr;}
+    .acts{grid-column:3;opacity:1}
+    .counts{display:none}
+  }
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1>Temple entry proof-check</h1><p>Temples of Kerala &middot; data-entry checklist</p></div></header>
+<header><div class="wrap">
+  <div><h1>Temple entry proof-check</h1><p>Temples of Kerala &middot; checks entries against the data-entry checklist</p></div>
+  <button class="linkbtn" id="helpbtn" aria-expanded="false">How it works</button>
+</div></header>
 <main class="wrap">
+  <div id="help">
+    <b>How it works</b>
+    <ul>
+      <li><b>Red errors</b> must be fixed. <b>Yellow warnings</b> should be checked: they may be fine for this temple.</li>
+      <li>Download the <b>marked copy</b> to see every issue highlighted in the document itself. In a PDF, click a highlight to read its note; in Word, each highlight has a comment in the margin.</li>
+      <li>Locations: <b>p12</b> is the page number shown in the PDF viewer; Word files show the paragraph number.</li>
+      <li>Tick <b>&#10003;</b> next to an issue once you have fixed it, to keep track. Ticks are kept in this browser only.</li>
+      <li>You can correct the list: <b>&#9998;</b> edits a suggestion, <b>&#128465;</b> removes it, clicking <b>Error/Warn</b> switches its level, and <b>+ Add a note</b> adds your own. The downloaded report follows your edits; the marked copy does not change.</li>
+      <li>Font sizes, colours and margins are not checked. Long sections are never flagged, only missing or too-short content.</li>
+    </ul>
+  </div>
+
   <section class="card">
-    <div id="drop" tabindex="0">
-      <strong>Drop PDF or Word files here</strong>
-      <span>or click to choose &middot; .pdf, .docx, .doc &middot; several at once is fine</span>
+    <ol class="steps"><li><b>1</b>Choose files</li><li><b>2</b>Check them</li><li><b>3</b>Fix the issues and download the marked copy</li></ol>
+    <div id="drop" tabindex="0" role="button" aria-label="Choose PDF or Word files to check">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0-4 4m4-4 4 4"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      <strong>Drag PDF or Word files here</strong>
+      <span>or <span class="browse">browse your computer</span> &middot; .pdf, .docx, .doc &middot; several at once is fine</span>
       <input id="pick" type="file" multiple accept=".pdf,.docx,.doc" hidden>
     </div>
     <ul id="chosen"></ul>
-    <div class="row">
-      <button id="go" disabled>Check files</button>
-      <label class="ai"><input type="checkbox" id="ai">
-        <span>AI review (section order, history vs legend, unverified claims, wording)
-          <small id="aiNote">Takes about a minute per temple.</small></span></label>
+    <div class="options">
+      <label class="switch"><input type="checkbox" id="ai"><span class="track"></span>
+        <span><b>Thorough AI review</b><small id="aiNote">Recommended. Also checks section order, missing content, festivals, offerings, timings, history vs legend, unverified claims, grammar and spelling. Takes about 15&ndash;30 seconds per temple.</small></span></label>
+      <button class="primary" id="go" disabled>Check files</button>
     </div>
-    <div class="msg" id="msg"></div>
+    <div class="msg" id="msg" role="alert"></div>
   </section>
-  <div id="results"></div>
-  <section class="card help">
-    <b>How to read the results.</b> Red = must fix, yellow = should check. When the check is finished you can edit
-    the list: click a suggestion to change it, &times; to remove it, or add your own under any temple; the
-    downloaded report follows your edits. Download the <b>marked copy</b> to see each
-    issue highlighted in the document itself: in Word every highlight has a comment in the margin; in the PDF click a
-    highlight or note. PDF locations are viewer page numbers (p12); Word locations are paragraph numbers.
-    Font sizes and colours are not checked.
-  </section>
+
+  <div id="results" aria-live="polite"></div>
+  <div class="hidden" id="clearwrap" style="text-align:center"><button class="linkbtn" id="clearall">Clear all results from this page</button></div>
 </main>
+<div id="toast" class="hidden" role="status"></div>
+
 <script>
 const AI_READY = __AI_READY__, MAX_MB = __MAX_MB__;
 const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const ICON = {
+  chev: '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg>',
+  down: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v12m0 0-4-4m4 4 4-4M5 20h14"/></svg>'
+};
+
+// ---------------------------------------------------------------- help
+$("#helpbtn").onclick = () => {
+  const open = $("#help").classList.toggle("show");
+  $("#helpbtn").setAttribute("aria-expanded", open);
+  $("#helpbtn").textContent = open ? "Hide help" : "How it works";
+};
+
+// ---------------------------------------------------------------- choosing files
 let chosen = [];
 const ai = $("#ai");
-if (!AI_READY) { ai.disabled = true; $("#aiNote").textContent = "Not available: no AI key on the server (add AICREDITS_API_KEY or GROQ_API_KEY to .env, then restart the website)."; }
-else ai.checked = true;
+if (!AI_READY) {
+  ai.disabled = true;
+  $("#aiNote").textContent = "Not available on this server: no AI key is set. The basic checks still run.";
+} else ai.checked = true;
 
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
 function showChosen(){
-  $("#chosen").innerHTML = chosen.map(f=>`<li>${esc(f.name)} <span style="color:var(--muted)">(${(f.size/1048576).toFixed(1)} MB)</span></li>`).join("");
+  $("#chosen").innerHTML = chosen.map((f, i) => {
+    const ext = f.name.split(".").pop().toLowerCase();
+    return `<li><span class="ext ${ext}">${esc(ext)}</span><span class="fn">${esc(f.name)}</span>
+      <span class="sz">${(f.size/1048576).toFixed(1)} MB</span>
+      <button class="iconbtn" data-i="${i}" title="Remove this file" aria-label="Remove ${esc(f.name)}">&times;</button></li>`;
+  }).join("");
   $("#go").disabled = !chosen.length;
+  $("#go").textContent = chosen.length > 1 ? `Check ${chosen.length} files` : "Check file";
 }
+$("#chosen").onclick = e => {
+  const b = e.target.closest("button[data-i]");
+  if (b) { chosen.splice(+b.dataset.i, 1); showChosen(); }
+};
 function add(list){
-  for (const f of list) if (/\.(pdf|docx|doc)$/i.test(f.name) && !chosen.some(c=>c.name===f.name && c.size===f.size)) chosen.push(f);
+  const bad = [];
+  for (const f of list) {
+    if (!/\.(pdf|docx|doc)$/i.test(f.name)) { bad.push(f.name); continue; }
+    if (!chosen.some(c => c.name === f.name && c.size === f.size)) chosen.push(f);
+  }
+  $("#msg").textContent = bad.length ? `Not added (only PDF and Word files can be checked): ${bad.join(", ")}` : "";
   showChosen();
 }
 const drop = $("#drop"), pick = $("#pick");
 drop.onclick = () => pick.click();
-drop.onkeydown = e => { if (e.key==="Enter"||e.key===" ") pick.click(); };
-pick.onchange = () => { add(pick.files); pick.value=""; };
-["dragenter","dragover"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("over")}));
-["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("over")}));
+drop.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick.click(); } };
+pick.onchange = () => { add(pick.files); pick.value = ""; };
+["dragenter","dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave","drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
 drop.addEventListener("drop", e => add(e.dataTransfer.files));
 
 $("#go").onclick = async () => {
   $("#msg").textContent = "";
-  const total = chosen.reduce((a,f)=>a+f.size,0);
-  if (total > MAX_MB*1048576) { $("#msg").textContent = `Too large: keep one upload under ${MAX_MB} MB.`; return; }
+  const total = chosen.reduce((a, f) => a + f.size, 0);
+  if (total > MAX_MB * 1048576) { $("#msg").textContent = `These files add up to more than ${MAX_MB} MB. Check them in smaller groups.`; return; }
   const fd = new FormData();
-  chosen.forEach(f=>fd.append("files", f));
+  chosen.forEach(f => fd.append("files", f));
   fd.append("ai", ai.checked ? "1" : "0");
   $("#go").disabled = true; $("#go").textContent = "Uploading...";
   try {
-    const r = await fetch("/api/check", {method:"POST", body:fd});
-    const d = await r.json();
-    if (!r.ok) throw new Error(d.error || "Upload failed");
+    const r = await fetch("/api/check", {method: "POST", body: fd});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "The upload did not work. Please try again.");
     chosen = []; showChosen();
-    const box = document.createElement("div"); box.id = "job-"+d.id;
-    $("#results").prepend(box);
-    poll(d.id, box);
-  } catch (e) { $("#msg").textContent = e.message; }
-  $("#go").textContent = "Check files"; $("#go").disabled = !chosen.length;
+    remember(d.id);
+    startJob(d.id, true);
+  } catch (e) {
+    $("#msg").textContent = e.message === "Failed to fetch" ? "Could not reach the server. Is the website still running?" : e.message;
+    showChosen();
+  }
 };
 
+// ---------------------------------------------------------------- jobs (kept across page reloads)
+const JOBS_KEY = "pc-jobs";
+const saved = () => JSON.parse(localStorage.getItem(JOBS_KEY) || "[]");
+function remember(id){ localStorage.setItem(JOBS_KEY, JSON.stringify([id, ...saved().filter(x => x !== id)].slice(0, 20))); }
+function forget(id){ localStorage.setItem(JOBS_KEY, JSON.stringify(saved().filter(x => x !== id))); }
+const running = new Set();
+
+function startJob(id, isNew){
+  let box = document.getElementById("job-" + id);
+  if (!box) {
+    box = document.createElement("div"); box.id = "job-" + id;
+    isNew ? $("#results").prepend(box) : $("#results").append(box);
+  }
+  $("#clearwrap").classList.remove("hidden");
+  poll(id, box);
+}
 async function poll(id, box){
-  let job;
-  try { job = await (await fetch("/api/job/"+id)).json(); }
-  catch { setTimeout(()=>poll(id,box), 4000); return; }
-  render(job, box);
-  if (job.status !== "done") setTimeout(()=>poll(id, box), 3000);
+  let r, job;
+  try { r = await fetch("/api/job/" + id); }
+  catch { setTimeout(() => poll(id, box), 4000); return; }
+  if (r.status === 404) { forget(id); box.remove(); return; }      // the server no longer has it
+  job = await r.json();
+  if (job.status === "done") running.delete(id); else running.add(id);
+  if (!box.dataset.final) render(job, box);
+  if (job.status === "done") box.dataset.final = "1";
+  else setTimeout(() => poll(id, box), 2500);
+  tabTitle();
 }
+function tabTitle(){
+  document.title = running.size ? "Checking... - Temple proof-check"
+    : (document.hidden && $("#results").children.length ? "Done - Temple proof-check" : "Temple entry proof-check");
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) tabTitle(); });
+$("#clearall").onclick = () => {
+  localStorage.setItem(JOBS_KEY, "[]"); $("#results").innerHTML = ""; $("#clearwrap").classList.add("hidden");
+};
+saved().forEach(id => startJob(id, false));
 
+// ---------------------------------------------------------------- rendering
 function render(job, box){
-  const mins = s => s<60 ? `${Math.round(s)} s` : `${Math.floor(s/60)} min ${Math.round(s%60)} s`;
-  box.innerHTML = (job.note ? `<div class="card msg">${esc(job.note)}</div>` : "") +
-    (job.skipped.length ? `<div class="card msg">Skipped (not PDF or Word): ${job.skipped.map(esc).join(", ")}</div>` : "") +
-    job.files.map((f, n) => fileCard(job, f, n, mins)).join("");
-  box.querySelectorAll(".filters button").forEach(b => b.onclick = () => {
-    const card = b.closest(".file");
-    card.querySelectorAll(".filters button").forEach(x=>x.classList.toggle("on", x===b));
-    card.classList.toggle("hide-WARN", b.dataset.f==="e");
-    card.classList.toggle("hide-OK", b.dataset.f!=="all");
-    card.classList.toggle("hide-INFO", b.dataset.f!=="all");
-  });
+  const notes = (job.note ? `<div class="note">${esc(job.note)}</div>` : "") +
+    (job.skipped.length ? `<div class="note">Not checked (not a PDF or Word file): ${job.skipped.map(esc).join(", ")}</div>` : "");
+  box.innerHTML = notes + job.files.map((f, n) => fileCard(job, f, n)).join("");
+  box.querySelectorAll(".file.done").forEach(applyView);
 }
+const mins = s => s < 60 ? `${Math.round(s)} s` : `${Math.floor(s/60)} min ${Math.round(s % 60)} s`;
 
-function fileCard(job, f, n, mins){
+function fileCard(job, f, n){
   const head = `<h2>${esc(f.name)}</h2>`;
   if (f.status === "waiting" || f.status === "running") {
-    const ahead = job.status === "queued" && job.ahead ? ` &middot; ${job.ahead} upload(s) ahead in the queue` : "";
-    const el = job.started && f.status==="running" ? ` &middot; ${mins(job.now - job.started)}` : "";
-    const what = f.status==="running" ? (job.ai ? "Checking with AI review (about a minute per temple)" : "Checking") : "Waiting";
-    return `<section class="card file">${head}<div class="status"><div class="spin"></div>${what}${el}${ahead}</div></section>`;
+    let what;
+    if (f.status === "running") what = `<b>Checking${job.ai ? " with the AI review" : ""}...</b> ${job.started ? mins(job.now - job.started) + " so far" : ""}`
+      + (job.ai ? " &middot; about 15&ndash;30 seconds per temple" : "");
+    else what = job.status === "queued" && job.ahead ? `<b>Waiting</b> &middot; ${plural(job.ahead, "upload")} ahead of yours` : "<b>Waiting</b> for the file before it";
+    return `<section class="card file">${head}<div class="status"><div class="spin"></div><span>${what}</span></div></section>`;
   }
-  if (f.status === "failed") return `<section class="card file">${head}<div class="failed">Could not check this file: ${esc(f.error)}</div></section>`;
-  const dl = `/download/${job.id}/`;
-  const editable = job.status === "done";          // edit once every file of the upload is checked
-  const secs = f.sections.map(s => {
-    const e = s.items.filter(x=>x.level==="ERROR").length, w = s.items.filter(x=>x.level==="WARN").length;
-    const items = s.items.map(x => itemHtml(x, editable)).join("");
-    const add = editable ? `<div class="addrow"><select><option value="ERROR">Error</option><option value="WARN">Warn</option></select>
-        <input placeholder="Add a suggestion for this section..." maxlength="2000"><button class="addbtn">Add</button></div>` : "";
-    return `<details data-title="${esc(s.title)}" ${e||w||editable ? "open" : ""}><summary><span>${esc(s.title)}</span><span class="c">${e} error(s) &middot; ${w} warning(s)</span></summary><ul class="issues">${items}</ul>${add}</details>`;
-  }).join("");
-  return `<section class="card file hide-OK hide-INFO${editable?" editable":""}" data-job="${job.id}" data-n="${n}">${head}
-    <div class="meta"><span class="pill e">${f.errors} error(s)</span><span class="pill w">${f.warnings} warning(s)</span>
-      ${job.ai ? "<span>with AI review</span>" : "<span>without AI review</span>"}<span class="saved">${f.edited?"Edited":""}</span></div>
-    <div class="dl">${f.marked?`<a href="${dl}${encodeURIComponent(f.marked)}">Download marked copy</a>`:""}
-      <a href="${dl}${encodeURIComponent(f.report)}">Download report (.txt)</a></div>
-    ${editable ? `<p class="edithelp">Click a suggestion to change its text, &times; to remove it, or Error/Warn to switch its level.
-      Changes are saved straight away and go into the downloaded report (the marked copy is not changed).</p>` : ""}
-    <div class="filters"><button data-f="ew" class="on">Errors &amp; warnings</button><button data-f="e">Errors only</button><button data-f="all">Everything</button></div>
+  if (f.status === "failed")
+    return `<section class="card file">${head}<div class="failed">This file could not be checked: ${esc(f.error)}</div></section>`;
+  const dl = `/download/${job.id}/`, editable = job.status === "done";
+  const marked = f.marked ? `<a class="main" href="${dl}${encodeURIComponent(f.marked)}">${ICON.down}Marked ${f.marked.endsWith(".docx") ? "Word file" : "PDF"}</a>` : "";
+  const secs = f.sections.map((s, i) => sectionHtml(s, i, editable, job.id, n)).join("");
+  return `<section class="card file done${editable ? " editable" : ""}" data-job="${job.id}" data-n="${n}" data-view="todo">
+    <div class="filehead"><div>${head}
+      <div class="sub">${job.ai ? "Checked with the AI review" : "Basic checks only (no AI review)"}${f.edited ? " &middot; edited" : ""} <span class="saved"></span></div>
+      <div class="totals"></div></div>
+      <div class="dl">${marked}<a href="${dl}${encodeURIComponent(f.report)}">${ICON.down}Report (.txt)</a></div></div>
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Show">
+        <button data-v="todo" class="on">To check</button><button data-v="ERROR">Errors</button><button data-v="WARN">Warnings</button><button data-v="all">Everything</button></div>
+      <input class="search" type="search" placeholder="Search the issues..." aria-label="Search the issues">
+      <button class="linkbtn" data-act="expand">Open all</button><button class="linkbtn" data-act="collapse">Close all</button>
+    </div>
+    <div class="progress"><span class="ptext"></span><div class="bar"><i></i></div></div>
     ${secs}</section>`;
 }
 
-function itemHtml(x, editable){
-  const tag = x.level==="WARN" ? "Warn" : x.level==="ERROR" ? "Error" : x.level;
-  return `<li class="${x.level}" data-level="${x.level}" data-where="${esc(x.where||"")}"><span class="tag">${tag}</span>
-     <span><span class="t"${editable?' contenteditable="plaintext-only" spellcheck="true"':""}>${esc(x.text)}</span>${x.where?`<span class="where">${esc(x.where)}</span>`:""}</span>${editable?'<button class="x" title="Remove this suggestion">&times;</button>':""}</li>`;
+function parseTitle(t){
+  let m = t.match(/^Temple (\d+):\s*(.*?)\s*\((pages? [^)]*)\)\s*$/);
+  if (m) return {num: m[1], name: m[2], sub: m[3]};
+  m = t.match(/^Temple (\d+):\s*(.*)$/);
+  if (m) return {num: m[1], name: m[2], sub: ""};
+  return {num: "", name: t === "Document" ? "Whole document" : t, sub: t === "Document" ? "numbering, footer and other checks that are not about one temple" : ""};
+}
+function sectionHtml(s, i, editable, jobId, n){
+  const t = parseTitle(s.title);
+  const items = s.items.map(x => itemHtml(x, editable, jobId, n)).join("");
+  const add = editable ? `<button class="linkbtn addlink">+ Add a note</button>
+    <div class="addrow"><select aria-label="Level"><option value="ERROR">Error</option><option value="WARN">Warning</option></select>
+      <input placeholder="Describe the issue..." maxlength="2000" aria-label="New note"><button class="primary addbtn">Add</button></div>` : "";
+  return `<details class="sec" data-title="${esc(s.title)}"><summary>${ICON.chev}
+      ${t.num ? `<span class="num">${esc(t.num)}</span>` : ""}<span class="tname">${esc(t.name)}${t.sub ? `<small>${esc(t.sub)}</small>` : ""}</span>
+      <span class="counts"></span></summary>
+    <div class="secbody"><ul class="issues">${items}</ul><div class="empty hidden">Nothing to show here.</div>${add}</div></details>`;
 }
 
-// ---------------------------------------------------------------- editing
-function collect(card){
-  return [...card.querySelectorAll("details")].map(d => ({
-    title: d.dataset.title,
-    items: [...d.querySelectorAll("ul.issues li")].map(li => ({
-      level: li.dataset.level, text: li.querySelector(".t").innerText.trim(), where: li.dataset.where}))
-      .filter(it => it.text)}));
+// "Label: "old" -> "new" (why)", "Content (x): "quote" - problem", or "Label: text"
+function pretty(text){
+  let m = text.match(/^([^:"]{2,60}):\s*"(.*)"\s*->\s*"(.*)"\s*(\((.*)\))?\s*$/s);
+  if (m) return `<span class="lbl">${esc(m[1])}:</span> <span class="old">${esc(m[2])}</span><span class="arrow">&rarr;</span><span class="new">${esc(m[3])}</span>${m[5] ? ` <span class="why">${esc(m[5])}</span>` : ""}`;
+  m = text.match(/^([^:"]{2,60}):\s*"(.*?)"\s+-\s+(.*)$/s);
+  if (m) return `<span class="lbl">${esc(m[1])}:</span> <span class="quote">&ldquo;${esc(m[2])}&rdquo;</span> &ndash; ${esc(m[3])}`;
+  m = text.match(/^([^:"]{2,60}):\s+(.*)$/s);
+  if (m) return `<span class="lbl">${esc(m[1])}:</span> ${esc(m[2])}`;
+  return esc(text);
 }
-function recount(card){
-  card.querySelectorAll("details").forEach(d => {
+const fixKey = (jobId, n, text) => `pc-fixed:${jobId}:${n}:${text}`;
+function itemHtml(x, editable, jobId, n){
+  const tag = {ERROR: "Error", WARN: "Warn", OK: "OK", INFO: "Info"}[x.level];
+  const fixable = x.level === "ERROR" || x.level === "WARN";
+  const fixed = fixable && localStorage.getItem(fixKey(jobId, n, x.text)) === "1";
+  const tip = x.level === "ERROR" ? "Click to make this a warning" : "Click to make this an error";
+  return `<li class="${x.level}${fixed ? " fixed" : ""}" data-level="${x.level}" data-where="${esc(x.where || "")}" data-text="${esc(x.text)}">
+    ${fixable ? `<input type="checkbox" class="fix" title="Mark as fixed" aria-label="Mark as fixed"${fixed ? " checked" : ""}>` : "<span></span>"}
+    ${editable && fixable ? `<button class="tag" title="${tip}">${tag}</button>` : `<span class="tag">${tag}</span>`}
+    <div class="body"><div class="txt">${pretty(x.text)}</div>${x.where ? `<span class="where">${esc(x.where)}</span>` : ""}</div>
+    ${editable ? `<div class="acts"><button class="iconbtn ed" title="Edit this suggestion" aria-label="Edit">&#9998;</button>
+      <button class="iconbtn rm" title="Remove this suggestion" aria-label="Remove">&#128465;</button></div>` : "<span></span>"}</li>`;
+}
+
+// filter, search, counts and progress for one file card
+function applyView(card){
+  const view = card.dataset.view, q = (card.querySelector(".search").value || "").trim().toLowerCase();
+  let E = 0, W = 0, done = 0, total = 0;
+  card.querySelectorAll("details.sec").forEach(d => {
+    const lis = [...d.querySelectorAll("ul.issues li")];
+    let shown = 0;
+    lis.forEach(li => {
+      const lv = li.dataset.level, isIssue = lv === "ERROR" || lv === "WARN";
+      const okView = view === "all" || (view === "todo" ? isIssue : lv === view);
+      const okQ = !q || li.dataset.text.toLowerCase().includes(q) || (li.dataset.where || "").toLowerCase().includes(q);
+      li.classList.toggle("hidden", !(okView && okQ));
+      if (okView && okQ) shown++;
+    });
     const e = d.querySelectorAll("li.ERROR").length, w = d.querySelectorAll("li.WARN").length;
-    d.querySelector("summary .c").innerHTML = `${e} error(s) &middot; ${w} warning(s)`;
+    const f = d.querySelectorAll("li.fixed").length;
+    E += e; W += w; total += e + w; done += f;
+    d.classList.toggle("has-e", e > 0); d.classList.toggle("has-w", !e && w > 0);
+    d.querySelector(".counts").innerHTML = (e ? `<span class="chip e">${plural(e, "error")}</span>` : "")
+      + (w ? `<span class="chip w">${plural(w, "warning")}</span>` : "")
+      + (!e && !w ? '<span class="chip ok">All good</span>' : "")
+      + (f ? `<span class="chip n">${f} fixed</span>` : "");
+    d.querySelector(".empty").classList.toggle("hidden", shown > 0);
+    if (q) d.classList.toggle("hidden", shown === 0); else d.classList.remove("hidden");
+    if (q && shown) d.open = true;
   });
-  card.querySelector(".pill.e").textContent = `${card.querySelectorAll("li.ERROR").length} error(s)`;
-  card.querySelector(".pill.w").textContent = `${card.querySelectorAll("li.WARN").length} warning(s)`;
+  card.querySelector(".totals").innerHTML = `<span class="chip e">${plural(E, "error")}</span><span class="chip w">${plural(W, "warning")}</span>`;
+  card.querySelector(".ptext").textContent = total ? `${done} of ${total} issues marked fixed` : "No issues found";
+  card.querySelector(".bar i").style.width = total ? `${100 * done / total}%` : "100%";
+  if (!card.dataset.opened) {                    // first view: open the first temple that needs work
+    card.dataset.opened = "1";
+    const first = [...card.querySelectorAll("details.sec")].find(d => d.querySelector("li.ERROR, li.WARN"));
+    if (first) first.open = true;
+  }
+}
+
+// ---------------------------------------------------------------- editing and saving
+function collect(card){
+  return [...card.querySelectorAll("details.sec")].map(d => ({
+    title: d.dataset.title,
+    items: [...d.querySelectorAll("ul.issues li")].map(li => ({level: li.dataset.level, text: li.dataset.text, where: li.dataset.where}))
+  }));
 }
 function save(card){
-  recount(card);
+  applyView(card);
   const st = card.querySelector(".saved"), body = JSON.stringify({sections: collect(card)});
-  st.className = "saved"; st.textContent = "Saving...";
+  st.className = "saved"; st.textContent = "· saving...";
   card._chain = (card._chain || Promise.resolve()).then(async () => {
     try {
       const r = await fetch(`/api/job/${card.dataset.job}/file/${card.dataset.n}`,
-                            {method:"POST", headers:{"Content-Type":"application/json"}, body});
-      if (!r.ok) throw new Error((await r.json().catch(()=>({}))).error || "not saved");
-      st.textContent = "All changes saved";
-    } catch (e) { st.className = "saved bad"; st.textContent = "Could not save: " + e.message; }
+                            {method: "POST", headers: {"Content-Type": "application/json"}, body});
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "not saved");
+      st.textContent = "· changes saved";
+    } catch (e) { st.className = "saved bad"; st.textContent = "· could not save: " + e.message; }
   });
 }
-function addItem(row){
-  const input = row.querySelector("input"), text = input.value.trim();
-  if (!text) { input.focus(); return; }
-  const ul = row.closest("details").querySelector("ul.issues");
-  ul.insertAdjacentHTML("beforeend", itemHtml({level: row.querySelector("select").value, text, where: "Added by hand"}, true));
-  input.value = "";
-  save(row.closest(".file"));
+let toastTimer;
+function toast(text, undo){
+  const t = $("#toast");
+  t.innerHTML = `<span>${esc(text)}</span>` + (undo ? '<button>Undo</button>' : "");
+  t.classList.remove("hidden");
+  if (undo) t.querySelector("button").onclick = () => { undo(); t.classList.add("hidden"); };
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 6000);
 }
+function startEdit(li){
+  if (li.querySelector("textarea")) return;
+  const body = li.querySelector(".body"), old = body.innerHTML;
+  body.innerHTML = `<textarea aria-label="Edit suggestion">${esc(li.dataset.text)}</textarea><div class="edhint">Enter to save &middot; Esc to cancel</div>`;
+  const ta = body.querySelector("textarea");
+  ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length);
+  let done = false;
+  const finish = keep => {
+    if (done) return; done = true;
+    const text = ta.value.replace(/\s+/g, " ").trim();
+    const card = li.closest(".file");
+    if (keep && text && text !== li.dataset.text) {
+      li.dataset.text = text;
+      body.innerHTML = `<div class="txt">${pretty(text)}</div>` + (li.dataset.where ? `<span class="where">${esc(li.dataset.where)}</span>` : "");
+      save(card);
+    } else body.innerHTML = old;
+  };
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); finish(true); }
+    if (e.key === "Escape") { e.preventDefault(); finish(false); }
+  });
+  ta.addEventListener("blur", () => finish(true));
+}
+function addItem(row){
+  const input = row.querySelector("input"), text = input.value.replace(/\s+/g, " ").trim();
+  if (!text) { input.focus(); return; }
+  const card = row.closest(".file");
+  row.closest("details").querySelector("ul.issues").insertAdjacentHTML("beforeend",
+    itemHtml({level: row.querySelector("select").value, text, where: "added by hand"}, true, card.dataset.job, card.dataset.n));
+  input.value = "";
+  save(card);
+}
+
 const results = $("#results");
 results.addEventListener("click", e => {
-  const card = e.target.closest(".file.editable");
+  const card = e.target.closest(".file.done");
   if (!card) return;
-  if (e.target.closest(".x")) { e.target.closest("li").remove(); save(card); }
-  else if (e.target.closest(".addbtn")) addItem(e.target.closest(".addrow"));
-  else if (e.target.classList.contains("tag")) {
-    const li = e.target.closest("li");
-    if (li.dataset.level !== "ERROR" && li.dataset.level !== "WARN") return;
-    const lv = li.dataset.level === "ERROR" ? "WARN" : "ERROR";
-    li.dataset.level = lv; li.className = lv; e.target.textContent = lv === "WARN" ? "Warn" : "Error";
+  const seg = e.target.closest(".seg button");
+  if (seg) {
+    card.querySelectorAll(".seg button").forEach(b => b.classList.toggle("on", b === seg));
+    card.dataset.view = seg.dataset.v; applyView(card); return;
+  }
+  const act = e.target.closest("[data-act]");
+  if (act) { card.querySelectorAll("details.sec").forEach(d => d.open = act.dataset.act === "expand"); return; }
+  if (e.target.classList.contains("fix")) {
+    const li = e.target.closest("li"), on = e.target.checked;
+    li.classList.toggle("fixed", on);
+    const k = fixKey(card.dataset.job, card.dataset.n, li.dataset.text);
+    on ? localStorage.setItem(k, "1") : localStorage.removeItem(k);
+    applyView(card); return;
+  }
+  if (!card.classList.contains("editable")) return;
+  if (e.target.closest(".addlink")) {
+    const row = e.target.closest(".secbody").querySelector(".addrow");
+    row.classList.add("show"); e.target.closest(".addlink").classList.add("hidden"); row.querySelector("input").focus(); return;
+  }
+  if (e.target.closest(".addbtn")) { addItem(e.target.closest(".addrow")); return; }
+  if (e.target.closest(".ed")) { startEdit(e.target.closest("li")); return; }
+  if (e.target.closest(".rm")) {
+    const li = e.target.closest("li"), ul = li.parentNode, next = li.nextSibling;
+    li.remove(); save(card);
+    toast("Suggestion removed", () => { ul.insertBefore(li, next); save(card); });
+    return;
+  }
+  const tagBtn = e.target.closest("button.tag");
+  if (tagBtn) {
+    const li = tagBtn.closest("li"), lv = li.dataset.level === "ERROR" ? "WARN" : "ERROR";
+    li.dataset.level = lv;
+    li.className = lv + (li.classList.contains("fixed") ? " fixed" : "");
+    tagBtn.textContent = lv === "WARN" ? "Warn" : "Error";
+    tagBtn.title = lv === "ERROR" ? "Click to make this a warning" : "Click to make this an error";
     save(card);
   }
 });
+results.addEventListener("input", e => { if (e.target.classList.contains("search")) applyView(e.target.closest(".file")); });
 results.addEventListener("keydown", e => {
-  if (e.key !== "Enter") return;
-  if (e.target.classList.contains("t")) { e.preventDefault(); e.target.blur(); }
-  else if (e.target.closest(".addrow") && e.target.tagName === "INPUT") { e.preventDefault(); addItem(e.target.closest(".addrow")); }
-});
-results.addEventListener("focusin", e => { if (e.target.classList.contains("t")) e.target._was = e.target.innerText; });
-results.addEventListener("focusout", e => {
-  const t = e.target;
-  if (!t.classList.contains("t") || !t.closest(".file.editable")) return;
-  const card = t.closest(".file");
-  if (!t.innerText.trim()) { t.closest("li").remove(); save(card); }      // emptied: remove it
-  else if (t.innerText !== t._was) save(card);
+  if (e.key === "Enter" && e.target.closest(".addrow") && e.target.tagName === "INPUT") { e.preventDefault(); addItem(e.target.closest(".addrow")); }
 });
 </script>
 </body>
