@@ -19,7 +19,7 @@ Always checked (no API needed)
   * at least 7 photographs per temple
   * language rules: British spelling, no comma before 'and', 'Asura' not
     'demon', 'Naga Devatha' not 'serpent gods', 'Lord Hanuman / Hanuman Swamy',
-    'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
+    'sub deity' not 'subsidiary deity' / 'sub-deity', never the term 'slave', 'am/pm', repeated words,
     name spellings
 
 With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Groq as free backup)
@@ -30,9 +30,9 @@ With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Gr
   * Legend: given
   * Architecture: entrance > pathway > flagpost > mandapas > Nalambalam >
     path to Sreekovil > Sreekovil > art > main deity > sub deities
-  * Festivals: English and Malayalam months, a short description of each
+  * Festivals: English month (Malayalam month optional), a short description of each
   * Offerings: at least 3 main offerings, each described
-  * Timings: the 8 items in order (opening ... closing pooja)
+  * Timings: the 8 items in order (opening ... closing pooja, then closing time)
   * grammar, punctuation, British English, unverified claims
   Long content is never flagged: more paragraphs, sentences, festivals or offerings than
   the checklist suggests is fine. Only missing or too-short content is reported.
@@ -93,8 +93,8 @@ ARCHITECTURE_ORDER = ["Entrance", "Pathway to the temple", "Flagpost / Dwajastha
                       "Pathway to the Sreekovil", "Sreekovil shape and speciality",
                       "Murals, carvings, sculptures", "Main deity and idol",
                       "Sub deities and their locations"]
-TIMING_ORDER = ["Morning opening time", "Opening pooja", "Noon closing time", "Noon pooja",
-                "Evening reopening time", "Evening pooja", "Evening closing time", "Closing pooja"]
+TIMING_ORDER = ["Morning opening time", "Opening pooja", "Noon pooja", "Noon closing time",
+                "Evening reopening time", "Evening pooja", "Closing pooja", "Evening closing time"]
 
 KEY_HIGHLIGHT_ITEMS = {
     "railway station distance": r"railway|station",
@@ -211,6 +211,36 @@ IZE_EXCEPTIONS = {"size", "seize", "prize", "capsize", "maize", "baize", "downsi
                   "assize", "citiz"}
 
 # ======================================================== LAYOUT DETECTION ONLY
+# Words with more than one accepted spelling: an entry should use one of them throughout.
+# Whole words only, case ignored; add a group whenever a new mix-up turns up.
+VARIANT_SPELLINGS = [
+    ["Pooja", "Puja"], ["Poojas", "Pujas"],
+    ["Saraswati", "Saraswathi", "Sarasvati"],
+    ["Ganapathy", "Ganapathi", "Ganapati"],
+    ["Sreekovil", "Srikovil", "Sreekoil", "Srikoil"],
+    ["Bhagavathy", "Bhagavathi", "Bhagavati"],
+    ["Ayyappa", "Ayyappan"],
+    ["Sastha", "Shastha", "Sasta", "Shasta"],
+    ["Shiva", "Siva"], ["Shivaratri", "Sivaratri", "Shivarathri", "Sivarathri"],
+    ["Nalambalam", "Naalambalam"],
+    ["Dwajasthambam", "Dhwajasthambam", "Dhwajasthambham", "Dwajasthambham"],
+    ["Devaswom", "Devaswam"],
+    ["Nivedyam", "Naivedyam", "Nivedya", "Naivedya"],
+    ["Deeparadhana", "Deepaaradhana", "Deeparadhanai"],
+    ["Prasadam", "Prasad"],
+    ["Payasam", "Paayasam"], ["Paalpayasam", "Palpayasam"],
+    ["Theertham", "Thirtham", "Tirtham"],
+    ["Utsavam", "Ulsavam", "Uthsavam"],
+    ["Pradakshina", "Pradakshinam"],
+    ["Chuttambalam", "Chuttampalam"],
+    ["Balikkallu", "Balikkal"],
+    ["Navaratri", "Navarathri"],
+    ["Vijayadashami", "Vijayadasami"],
+    ["Ekadashi", "Ekadasi"],
+    ["Abhishekam", "Abhishekham"],
+    ["Mahavishnu", "Maha Vishnu"],
+]
+
 TITLE_COLOR = 0xBD081B
 COLOR_TOLERANCE = 24
 BULLET_CHARS = {"•", "", "", "�", "▪", "●", "◦", "", "-", "–", "*"}
@@ -244,7 +274,7 @@ GROQ_EFFORT = "low"                 # low keeps each request inside the free tie
 GROQ_TPM = 8000                     # tokens per minute on the Groq plan (free tier: 8000)
 GROQ_MAX_OUTPUT = 6000              # reply allowance; made smaller automatically if Groq refuses the request
 GROQ_MIN_OUTPUT = 1800              # below this the review cannot fit, so the request is not sent
-AI_PROMPT_VERSION = "6"             # bump to invalidate cached results after editing the prompt
+AI_PROMPT_VERSION = "6"             # cached results are redone when this, the prompt or the tool changes
 
 AI_SYSTEM = f"""You are the editor of the reference book "Temples of Kerala - Unique Features". You check one temple entry against the house checklist below and report what an editor must fix.
 
@@ -260,15 +290,15 @@ History: only recorded, documented history, with years, dates, periods or docume
 
 Legend: the important legend or legends of the temple.
 
-Architecture: describe in this order: {"; ".join(ARCHITECTURE_ORDER)}. The main deity and the sub deities belong at the end of the architecture section. Items that do not exist at a temple may be absent.
+Architecture: describe in this order: {"; ".join(ARCHITECTURE_ORDER)}. The main deity and the sub deities belong at the end of the architecture section, the main deity first and the sub deities after it: a main deity described before the sub deities is correct, never report it. A deity the entry presents as being as important as the main deity, or as the reason the temple is famous (such as Goddess Saraswati at a Dakshina Mookambika temple), is not a sub deity: her shrine may be described beside or right after the main deity, and must not be reported as a sub deity out of place. Items that do not exist at a temple may be absent.
 
-Festivals: the important festivals and auspicious days, each with the English month and the Malayalam month, a short description of each, and the religious or traditional significance of important days.
+Festivals: the important festivals and auspicious days, each yearly festival with the English month (the Malayalam month is optional: temples outside Kerala do not use it), a short description of each, and the religious or traditional significance of important days.
 
 Offerings: at least 3 main offerings, each with a short description. Other offerings may be listed by name only.
 
-Timings, in this order: {"; ".join(TIMING_ORDER)}.
+Timings, in this order: {"; ".join(TIMING_ORDER)}. Each pooja comes before the closing time that follows it.
 
-General: factual, suitable for a reliable reference. No assumptions or unverified claims presented as fact. British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
+General: factual, suitable for a reliable reference. No assumptions or unverified claims presented as fact. British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" (two words, no hyphen) instead of "subsidiary deity", "sub-deity" or "subdeity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
 
 HOW TO REPORT
 
@@ -277,11 +307,11 @@ HOW TO REPORT
 - misplaced: content that sits in the wrong place in the section order, with paragraph numbers, the section it belongs to, and where it should go. A brief cross-reference is not misplaced.
 - introduction: whether the introduction gives the location, the main deity and the significance.
 - architecture_issues: items described out of the required order, or main deity / sub deities placed outside the end of the architecture section.
-- festival_issues: festivals without an English month or a Malayalam month, or without a short description.
+- festival_issues: yearly festivals without an English month, or festivals without a short description. Never report a missing Malayalam month. Observances that come round every month or week (Ekadashi, Thiruvonam, Ayilyam, Moolam and other star days, Sankranthi, Fridays and other weekdays) have no month: never ask for one.
 - offerings_count: how many distinct main offerings are described. offerings_issues: main offerings lacking a description (other offerings named in a list need none).
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
 - content_issues: history mixed with legend; unverified claims stated as fact. Quote the exact words.
-- language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings and the comma before "and"; those are checked separately.
+- language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings, the comma before "and", "sub-deity", lower-case am/pm and mixed spellings of common temple words (Puja and Pooja, Saraswati and Saraswathi and the like); those are checked separately.
 
 LENGTH IS NEVER A PROBLEM: never report a section, paragraph, sentence or description for being long, detailed or not concise, or for having more paragraphs, sentences, festivals or offerings than the checklist suggests. Report only content that is missing or too short.
 
@@ -340,6 +370,33 @@ AI_SCHEMA = {
 CLAUDE_TOOL = {"name": "report_review", "description": "Submit the checklist review of this temple entry.",
                "input_schema": AI_SCHEMA, "strict": True}
 CLAUDE_TOOL_NOTE = "\n\nSubmit the review by calling the report_review tool once. Do not write it as text."
+
+# Second check: a separate Claude call reads the entry again and removes findings that are wrong.
+VERIFY = True                       # False = report the first review as it is
+VERIFY_EFFORT = "medium"            # the second check needs less thinking than the review
+VERIFY_SYSTEM = f"""You are the senior editor of the reference book "Temples of Kerala - Unique Features". Another editor has checked one temple entry and listed findings. Your job is to remove the findings that are wrong, so the data-entry team only sees real problems.
+
+The other editor worked from these instructions:
+
+<instructions>
+{AI_SYSTEM}
+</instructions>
+
+Read the entry and then every numbered finding. Reject a finding when:
+- it misreads the entry: the words it quotes are not there, or the entry already does what the finding asks for;
+- the instructions do not ask for it, or it goes against them (for example asking for a month for an observance that comes round every month, or asking for the main deity to come after the sub deities);
+- it is a style preference rather than a clear error, or it suggests a comma before "and";
+- it repeats another finding: keep the clearest one and reject the repeats.
+
+Keep every finding that is a real problem under the instructions. When unsure, keep it. Return only the rejected findings, each with its number and a short reason."""
+VERIFY_TOOL = {"name": "report_rejections", "description": "Submit the findings that are wrong.", "strict": True,
+               "input_schema": {"type": "object", "properties": {"rejected": {"type": "array", "items": {
+                   "type": "object", "properties": {"id": {"type": "integer"}, "reason": {"type": "string"}},
+                   "required": ["id", "reason"], "additionalProperties": False}}},
+                   "required": ["rejected"], "additionalProperties": False}}
+VERIFY_TOOL_NOTE = "\n\nSubmit your decision by calling the report_rejections tool once. Do not write it as text."
+VERIFIED_LISTS = ["misplaced", "architecture_issues", "festival_issues", "offerings_issues",
+                  "timings_order_issues", "content_issues", "language_issues"]
 
 # Keyword weights for the guess used without --ai (lower-case regexes)
 KEYWORDS = {
@@ -741,14 +798,67 @@ class AIChecker:
 
     def submit(self, title, pars):
         raw = json.dumps([self.provider, self.model, CLAUDE_EFFORT if self.provider == "claude" else GROQ_EFFORT,
-                          AI_PROMPT_VERSION, title, [p["text"] for p in pars]])
+                          AI_PROMPT_VERSION, AI_SYSTEM, CLAUDE_TOOL, title, [p["text"] for p in pars]])
         k = hashlib.sha256(raw.encode("utf-8")).hexdigest()
-        if k in self.cache:
-            return self.pool.submit(lambda: (self.cache[k], None))
-        return self.pool.submit(self._ask, k, title, pars)
+        kv = hashlib.sha256(json.dumps([k, self.models["claude"], VERIFY_EFFORT, VERIFY_SYSTEM, VERIFY_TOOL])
+                            .encode("utf-8")).hexdigest() if self.verifies else None
+        if (kv or k) in self.cache:
+            return self.pool.submit(lambda: (self.cache[kv or k], None))
+        return self.pool.submit(self._review, k, kv, title, pars)
 
-    def _ask(self, k, title, pars):
+    @property
+    def verifies(self):
+        return VERIFY and "claude" in self.chain
+
+    def _review(self, k, kv, title, pars):
+        """The review, then (if on) the second check. Each is cached on its own, so a failed second
+        check is retried next run without paying for the review again."""
         user = f"Temple: {title}\n\n" + "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
+        data, err = (self.cache[k], None) if k in self.cache else self._ask(k, user)
+        if data is None or not kv:
+            return data, err
+        verified, verr = self._verify(user, data)
+        if verified is None:
+            return dict(data, _verify={"error": verr}), None
+        with self._lock:
+            self.cache[kv] = verified
+        return verified, None
+
+    def _verify(self, user, data):
+        """Ask Claude which findings are wrong and return the review without them."""
+        findings = [(f, i) for f in VERIFIED_LISTS for i in range(len(data.get(f, [])))]
+        if not findings:
+            return dict(data, _verify={"dropped": []}), None
+        lines = []
+        for n, (f, i) in enumerate(findings, 1):
+            item = data[f][i]
+            if f == "misplaced":
+                text = f"Order: paragraph(s) {item['paragraphs']} ({item['section']}): {item['problem']}"
+            elif f == "content_issues":
+                text = f"Content ({item['category']}): \"{item['quote']}\" - {item['problem']}"
+            elif f == "language_issues":
+                text = f"{item['type'].capitalize()}: \"{item['quote']}\" -> \"{item['correction']}\" ({item['reason']})"
+            else:
+                text = f"{f.split('_')[0].capitalize()}: {item}"
+            lines.append(f"{n}. {text}")
+        ask = f"{user}\n\nFINDINGS\n\n" + "\n".join(lines)
+        until, why = self.skip.get("claude", (0, ""))
+        if time.time() < until:
+            return None, why
+        res, err = self._claude(ask, VERIFY_SYSTEM + VERIFY_TOOL_NOTE, VERIFY_TOOL, VERIFY_EFFORT, main=False)
+        if res is None:
+            return None, err
+        reasons = {r["id"]: r["reason"] for r in res.get("rejected", []) if 1 <= r.get("id", 0) <= len(findings)}
+        out = {key: (list(v) if key in VERIFIED_LISTS else v) for key, v in data.items()}
+        dropped = []
+        for n in sorted(reasons, reverse=True):       # from the end, so earlier indexes stay valid
+            f, i = findings[n - 1]
+            dropped.append({"finding": lines[n - 1].split(". ", 1)[1], "reason": reasons[n]})
+            del out[f][i]
+        out["_verify"] = {"dropped": dropped[::-1]}
+        return out, None
+
+    def _ask(self, k, user):
         errs = []
         for i, name in enumerate(self.chain):
             until, why = self.skip.get(name, (0, ""))
@@ -776,7 +886,7 @@ class AIChecker:
         """Rs spent on Claude this month (local time), by every run on this computer."""
         return self._read_spend().get(time.strftime("%Y-%m"), 0.0)
 
-    def _record(self, tokens_in, tokens_out, cost=0.0):
+    def _record(self, tokens_in, tokens_out, cost=0.0, main=True):
         with self._lock:
             u = self.usage
             u["calls"] += 1
@@ -784,7 +894,7 @@ class AIChecker:
             u["out"] += tokens_out
             if cost:
                 u["cost"] += cost
-                u["paid"] += 1
+                u["paid"] += main                 # temples reviewed; second checks add cost, not temples
                 spend = self._read_spend()
                 month = time.strftime("%Y-%m")
                 spend[month] = spend.get(month, 0.0) + cost
@@ -810,7 +920,7 @@ class AIChecker:
         return "\n".join(lines)
 
     # ---------------------------------------------------------------- Claude
-    def _claude(self, user):
+    def _claude(self, user, system=AI_SYSTEM + CLAUDE_TOOL_NOTE, tool=CLAUDE_TOOL, effort=CLAUDE_EFFORT, main=True):
         a = self.anthropic
         with self._lock:
             spent = self.spent_this_month()
@@ -824,9 +934,9 @@ class AIChecker:
                 model=self.models["claude"],
                 max_tokens=CLAUDE_MAX_OUTPUT,
                 timeout=600,
-                system=AI_SYSTEM + CLAUDE_TOOL_NOTE,
-                output_config={"effort": CLAUDE_EFFORT},
-                tools=[CLAUDE_TOOL],
+                system=system,
+                output_config={"effort": effort},
+                tools=[tool],
                 tool_choice={"type": "auto"},          # auto, so Claude thinks before it reports
                 messages=[{"role": "user", "content": user}],
             )
@@ -848,12 +958,12 @@ class AIChecker:
         price = CLAUDE_PRICES_INR.get(self.models["claude"])
         u = resp.usage
         self._record(u.input_tokens, u.output_tokens,
-                     (u.input_tokens * price[0] + u.output_tokens * price[1]) / 1e6 if price else 0.0)
+                     (u.input_tokens * price[0] + u.output_tokens * price[1]) / 1e6 if price else 0.0, main)
         if resp.stop_reason == "refusal":
             return None, "the model declined this request"
         if resp.stop_reason == "max_tokens":
             return None, "response was cut off"
-        review = next((b.input for b in resp.content if b.type == "tool_use" and b.name == CLAUDE_TOOL["name"]), None)
+        review = next((b.input for b in resp.content if b.type == "tool_use" and b.name == tool["name"]), None)
         return (review, None) if isinstance(review, dict) else (None, "no review in the response")
 
     # ---------------------------------------------------------------- Groq
@@ -954,7 +1064,6 @@ def section_rules(rep, pars, title_anchor):
     if fest:
         has_ml, has_en = re.search(MALAYALAM_MONTHS, fest), re.search(ENGLISH_MONTHS, fest)
         msg = ("Malayalam months given without the English months" if has_ml and not has_en else
-               "English months given without the Malayalam months" if has_en and not has_ml else
                "no months given" if not has_en and not has_ml else None)
         if msg:
             rep.add("ERROR", f"Festivals: {msg}", anchor=at("Festivals"))
@@ -996,6 +1105,15 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
                     anchor=par_anchor(pars, hit, title_anchor))
 
     rep.add("INFO", f"Structure ({AI_LABEL}): " + " > ".join(sequence(pars)))
+    check = data.get("_verify")
+    if check and "error" in check:
+        rep.add("INFO", f"Second check not done ({check['error']}): findings below are unchecked")
+    elif check and check["dropped"]:
+        rep.add("INFO", f"Second check removed {len(check['dropped'])} finding(s) as wrong"
+                        + ("" if verbose else " (-v lists them)"))
+        if verbose:
+            for d in check["dropped"]:
+                rep.lines.append(f"        removed: {short(d['finding'], 110)}\n                 why: {d['reason']}")
 
     # order
     if data["missing_sections"]:
@@ -1078,6 +1196,7 @@ def language_rules(rep, text, tpages):
         (r"\bdemon[- ]kings?\b|\bdemons?\b|\bdemoness\b", "use 'Asura' instead of"),
         (r"\bserpent[- ](gods?|deit\w+)\b|\bsnake[- ](gods?|deit\w+)\b", "use 'Naga Devatha' instead of"),
         (r"\bsubsidiary deit\w+\b", "use 'sub deity' or 'other deity' instead of"),
+        (r"\bsub-?deit(y|ies)\b", "use 'sub deity' / 'sub deities' (two words, no hyphen) instead of"),
     ]
     for rx, advice in rules:
         for k in dict.fromkeys(m.group(0) for m in re.finditer(rx, text, re.I)):
@@ -1183,6 +1302,21 @@ def name_variants(rep, title, text, pages):
                            and difflib.SequenceMatcher(None, x.lower(), w.lower()).ratio() >= 0.85)
         for v, c in variants.most_common():
             rep.add("WARN", f"Spelling: '{v}' ({c}x) differs from the title's '{w}'", word=(v, (), ()), pages=pages)
+
+
+def variant_spellings(rep, text, pages):
+    """Words spelt two accepted ways in one entry (Puja and Pooja): the team should pick one."""
+    for group in VARIANT_SPELLINGS:
+        found = Counter()
+        for v in group:
+            n = len(re.findall(rf"\b{re.escape(v)}\b", text, re.I))
+            if n:
+                found[v] = n
+        if len(found) > 1:
+            (main, n_main), *rest = found.most_common()
+            others = " and ".join(f"'{v}' ({n}x)" for v, n in rest)
+            rep.add("WARN", f"Spelling: '{main}' ({n_main}x) and {others} both used - use one spelling",
+                    word=(rest[0][0], (), ()), pages=pages)   # the less used spelling is highlighted
 
 
 def title_checks(rep, title, title_loc, pages):
@@ -1366,6 +1500,7 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
         # language rules and name spellings
         body_text = " ".join(p["text"] for p in pars) + " " + kh_text
         name_variants(rep, title, body_text, list(tp))
+        variant_spellings(rep, body_text, list(tp))
         language_rules(rep, body_text, list(tp))
         raw = [(p, sp["text"]) for p in tp for sp in pages[p]["spans"] if sp["role"] in ("body", "keyhl")]
         spacing_rules(rep, body_text, list(tp), raw)
@@ -1748,6 +1883,7 @@ def check_word(path, verbose=False, ai=None, marked_path=None):
 
         body_text = " ".join(p["text"] for p in pars) + " " + " ".join(t for _, t, _ in kh_items)
         name_variants(rep, title, body_text, entry)
+        variant_spellings(rep, body_text, entry)
         language_rules(rep, body_text, entry)
         spacing_rules(rep, body_text, entry, [(i, docx_text(paras[i])) for i in entry if i not in tidx])
 
