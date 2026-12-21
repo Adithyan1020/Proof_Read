@@ -3,44 +3,76 @@
   "temples": {
     "Panachikkadu Sree Dakshina Mookambika Temple": {
       "must_find": [
-        {"name": "Navaratri has no English month",
-         "pattern": "Malayalam months given without the English months|Festivals:.*Navaratri.*(English month|September|October)"},
-        {"name": "Shivaratri / Mandala / Vinayaka Chathurthi have no English month",
-         "pattern": "Festivals:.*(Shivaratri|Mandala|Vinayaka)"},
-        {"name": "Sreekovil described before the Namaskara Mandapam and Nalambalam",
-         "pattern": "Architecture:.*(Nalambalam|Mandapam)"},
-        {"name": "Yakshi shrine: southern side (paras 7-8) vs west (para 12)",
-         "pattern": "(?i)Yakshi.*(contradict|inconsisten|differ|conflict)|(contradict|inconsisten|conflict).*Yakshi"},
-        {"name": "Spring 'never dries up' stated as fact",
-         "pattern": "(?i)never dries up|natural spring that flows"},
-        {"name": "'Historical evidence suggests... 10th century' has no source",
-         "pattern": "Historical evidence|10th century"},
-        {"name": "'sub-deities' should be 'sub deities'",
-         "pattern": "sub-deities"},
-        {"name": "Puja and Pooja both used",
-         "pattern": "(?i)Spelling:.*(Puja.*Pooja|Pooja.*Puja)"},
-        {"name": "'Brahmarakshas, who are' should be 'who is'",
-         "pattern": "(?i)Brahmarakshas.*who is|who are.*who is"},
-        {"name": "AM/PM should be lower case",
-         "pattern": "lower-case am/pm"}
+        {
+          "name": "Navaratri has no English month",
+          "pattern": "Malayalam months given without the English months|Festivals:.*Navaratri.*(English month|September|October)"
+        },
+        {
+          "name": "Shivaratri / Mandala / Vinayaka Chathurthi have no English month",
+          "pattern": "Festivals:.*(Shivaratri|Mandala|Vinayaka)"
+        },
+        {
+          "name": "Sreekovil described before the Namaskara Mandapam and Nalambalam",
+          "pattern": "Architecture:.*(Nalambalam|Mandapam)"
+        },
+        {
+          "name": "Yakshi shrine: southern side (paras 7-8) vs west (para 12)",
+          "pattern": "(?i)Yakshi.*(contradict|inconsisten|differ|conflict)|(contradict|inconsisten|conflict).*Yakshi"
+        },
+        {
+          "name": "'sub-deities' should be 'sub deities'",
+          "pattern": "sub-deities"
+        },
+        {
+          "name": "Puja and Pooja both used",
+          "pattern": "(?i)Spelling:.*(Puja.*Pooja|Pooja.*Puja)"
+        },
+        {
+          "name": "'Brahmarakshas, who are' should be 'who is'",
+          "pattern": "(?i)Brahmarakshas.*who is|who are.*who is"
+        },
+        {
+          "name": "AM/PM should be lower case",
+          "pattern": "lower-case am/pm"
+        }
       ],
       "must_not_find": [
-        {"name": "Main deity said to belong after the sub deities (checklist says main deity first)",
-         "pattern": "(?i)main deity.{0,80}(must|should)[^.]{0,60}after the sub"},
-        {"name": "English month asked for Ekadashi / Thiruvonam (monthly observances)",
-         "pattern": "(?i)Festivals:[^\\n]*(Ekadashi|Thiruvonam)[^\\n]*(no English month|without an English month|English month)"},
-        {"name": "Missing Malayalam month reported",
-         "pattern": "(?i)without the Malayalam month|no Malayalam month|Malayalam month (is )?missing"},
-        {"name": "'Thekkumkur royal dynasty' reported as a duplicate word",
-         "pattern": "(?i)Thekkumkur.*duplicate"},
-        {"name": "'Yakshi (a spirit)' style suggestion",
-         "pattern": "\\(a spirit\\)"},
-        {"name": "Pooja before closing time reported as wrong order (checklist: pooja, then closing)",
-         "pattern": "(?i)Timings order:.*(pooja|puja).*(before|then).*closing"},
-        {"name": "Goddess Saraswati treated as a sub deity",
-         "pattern": "(?i)Saraswati[^\\n]{0,60}(a|as|is a) sub[ -]?deity|sub[ -]?deit[^\\n]{0,40}Saraswati shrine"},
-        {"name": "Comma suggested before 'and'",
-         "pattern": "-> \"[^\"]*, and\\b"}
+        {
+          "name": "Unverified / unsourced claim reported (not required)",
+          "pattern": "(?i)unverified|unsourced|no source"
+        },
+        {
+          "name": "Main deity said to belong after the sub deities (checklist says main deity first)",
+          "pattern": "(?i)main deity.{0,80}(must|should)[^.]{0,60}after the sub"
+        },
+        {
+          "name": "English month asked for Ekadashi / Thiruvonam (monthly observances)",
+          "pattern": "(?i)Festivals:[^\\n]*(Ekadashi|Thiruvonam)[^\\n]*(no English month|without an English month|English month)"
+        },
+        {
+          "name": "Missing Malayalam month reported",
+          "pattern": "(?i)without the Malayalam month|no Malayalam month|Malayalam month (is )?missing"
+        },
+        {
+          "name": "'Thekkumkur royal dynasty' reported as a duplicate word",
+          "pattern": "(?i)Thekkumkur.*duplicate"
+        },
+        {
+          "name": "'Yakshi (a spirit)' style suggestion",
+          "pattern": "\\(a spirit\\)"
+        },
+        {
+          "name": "Pooja before closing time reported as wrong order (checklist: pooja, then closing)",
+          "pattern": "(?i)Timings order:.*(pooja|puja).*(before|then).*closing"
+        },
+        {
+          "name": "Goddess Saraswati treated as a sub deity",
+          "pattern": "(?i)Saraswati[^\\n]{0,60}(a|as|is a) sub[ -]?deity|sub[ -]?deit[^\\n]{0,40}Saraswati shrine"
+        },
+        {
+          "name": "Comma suggested before 'and'",
+          "pattern": "-> \"[^\"]*, and\\b"
+        }
       ]
     }
   }

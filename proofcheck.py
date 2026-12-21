@@ -26,14 +26,14 @@ With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Gr
   * order: Introduction > History > Legend > Architecture > Festivals >
     Offerings > Timings > Key highlights, and missing sections
   * Introduction: 4-5+ sentences, location, main deity, significance
-  * History: dates or periods, no legend mixed in, no unverified claims
+  * History: dates or periods, no legend mixed in
   * Legend: given
   * Architecture: entrance > pathway > flagpost > mandapas > Nalambalam >
     path to Sreekovil > Sreekovil > art > main deity > sub deities
   * Festivals: English month (Malayalam month optional), a short description of each
   * Offerings: at least 3 main offerings, each described
   * Timings: the 8 items in order (opening ... closing pooja, then closing time)
-  * grammar, punctuation, British English, unverified claims
+  * grammar, punctuation, British English, contradictions between paragraphs
   Long content is never flagged: more paragraphs, sentences, festivals or offerings than
   the checklist suggests is fine. Only missing or too-short content is reported.
   Without --ai the section order is only a keyword guess.
@@ -286,7 +286,7 @@ Order of content: Introduction, History, Legend, Architecture, Festivals, Offeri
 
 Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance.
 
-History: only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales. No unverified historical claims presented as fact.
+History: only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales.
 
 Legend: the important legend or legends of the temple.
 
@@ -298,7 +298,7 @@ Offerings: at least 3 main offerings, each with a short description. Other offer
 
 Timings, in this order: {"; ".join(TIMING_ORDER)}. Each pooja comes before the closing time that follows it.
 
-General: factual, suitable for a reliable reference. No assumptions or unverified claims presented as fact. British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" (two words, no hyphen) instead of "subsidiary deity", "sub-deity" or "subdeity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
+General: British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" (two words, no hyphen) instead of "subsidiary deity", "sub-deity" or "subdeity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
 
 HOW TO REPORT
 
@@ -310,7 +310,7 @@ HOW TO REPORT
 - festival_issues: yearly festivals without an English month, or festivals without a short description. Never report a missing Malayalam month. Observances that come round every month or week (Ekadashi, Thiruvonam, Ayilyam, Moolam and other star days, Sankranthi, Fridays and other weekdays) have no month: never ask for one.
 - offerings_count: how many distinct main offerings are described. offerings_issues: main offerings lacking a description (other offerings named in a list need none).
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
-- content_issues: history mixed with legend; unverified claims stated as fact. Quote the exact words.
+- content_issues: history mixed with legend; statements in the entry that contradict each other. Never report a claim for being unverified, unsourced or stated as fact without evidence: that is not checked. Quote the exact words.
 - language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings, the comma before "and", "sub-deity", lower-case am/pm and mixed spellings of common temple words (Puja and Pooja, Saraswati and Saraswathi and the like); those are checked separately.
 
 LENGTH IS NEVER A PROBLEM: never report a section, paragraph, sentence or description for being long, detailed or not concise, or for having more paragraphs, sentences, festivals or offerings than the checklist suggests. Report only content that is missing or too short.
@@ -349,7 +349,7 @@ AI_SCHEMA = {
         "content_issues": {"type": "array", "items": {
             "type": "object",
             "properties": {"category": {"type": "string", "enum": [
-                               "history mixed with legend", "unverified claim", "other"]},
+                               "history mixed with legend", "contradiction", "other"]},
                            "quote": {"type": "string"},
                            "problem": {"type": "string"}},
             "required": ["category", "quote", "problem"], "additionalProperties": False}},
@@ -386,6 +386,7 @@ Read the entry and then every numbered finding. Reject a finding when:
 - it misreads the entry: the words it quotes are not there, or the entry already does what the finding asks for;
 - the instructions do not ask for it, or it goes against them (for example asking for a month for an observance that comes round every month, or asking for the main deity to come after the sub deities);
 - it is a style preference rather than a clear error, or it suggests a comma before "and";
+- it says a claim is unverified, unsourced or lacks evidence (that is not checked);
 - it repeats another finding: keep the clearest one and reject the repeats.
 
 Keep every finding that is a real problem under the instructions. When unsure, keep it. Return only the rejected findings, each with its number and a short reason."""

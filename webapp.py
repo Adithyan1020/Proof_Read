@@ -429,7 +429,7 @@ PAGE = r"""<!DOCTYPE html>
     <ul id="chosen"></ul>
     <div class="options">
       <label class="switch"><input type="checkbox" id="ai"><span class="track"></span>
-        <span><b>Thorough AI review</b><small id="aiNote">Recommended. Also checks section order, missing content, festivals, offerings, timings, history vs legend, unverified claims, grammar and spelling. Takes about 15&ndash;30 seconds per temple.</small></span></label>
+        <span><b>Thorough AI review</b><small id="aiNote">Recommended. Also checks section order, missing content, festivals, offerings, timings, history vs legend, contradictions, grammar and spelling. Takes about 15&ndash;30 seconds per temple.</small></span></label>
       <button class="primary" id="go" disabled>Check files</button>
     </div>
     <div class="msg" id="msg" role="alert"></div>
