@@ -19,7 +19,7 @@ Always checked (no API needed)
   * at least 7 photographs per temple
   * language rules: British spelling, no comma before 'and', 'Asura' not
     'demon', 'Naga Devatha' not 'serpent gods', 'Lord Hanuman / Hanuman Swamy',
-    'sub deity' not 'subsidiary deity' / 'sub-deity', never the term 'slave', 'am/pm', repeated words,
+    'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
     name spellings
 
 With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Groq as free backup)
@@ -298,7 +298,7 @@ Offerings: at least 3 main offerings, each with a short description. Other offer
 
 Timings, in this order: {"; ".join(TIMING_ORDER)}. Each pooja comes before the closing time that follows it.
 
-General: British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" (two words, no hyphen) instead of "subsidiary deity", "sub-deity" or "subdeity". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
+General: British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity" ("sub-deity" with a hyphen is also fine: never report it). Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
 
 HOW TO REPORT
 
@@ -311,7 +311,7 @@ HOW TO REPORT
 - offerings_count: how many distinct main offerings are described. offerings_issues: main offerings lacking a description (other offerings named in a list need none).
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
 - content_issues: history mixed with legend; statements in the entry that contradict each other. Never report a claim for being unverified, unsourced or stated as fact without evidence: that is not checked. Quote the exact words.
-- language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings, the comma before "and", "sub-deity", lower-case am/pm and mixed spellings of common temple words (Puja and Pooja, Saraswati and Saraswathi and the like); those are checked separately.
+- language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings, the comma before "and", lower-case am/pm and mixed spellings of common temple words (Puja and Pooja, Saraswati and Saraswathi and the like); those are checked separately.
 
 LENGTH IS NEVER A PROBLEM: never report a section, paragraph, sentence or description for being long, detailed or not concise, or for having more paragraphs, sentences, festivals or offerings than the checklist suggests. Report only content that is missing or too short.
 
@@ -1057,7 +1057,7 @@ def section_rules(rep, pars, title_anchor):
 
     n = len(sentences(text_of("Introduction")))
     if idx["Introduction"] and n < INTRO_MIN_SENTENCES:
-        rep.add("ERROR", f"Introduction: {n} sentence(s) - checklist asks for at least {INTRO_MIN_SENTENCES}-5",
+        rep.add("WARN", f"Introduction: {n} sentence(s) - checklist asks for at least {INTRO_MIN_SENTENCES}-5",
                 anchor=at("Introduction"))
     if idx["History"] and not re.search(DATE_OR_PERIOD, text_of("History"), re.I):
         rep.add("WARN", "History: no years, dates or historical periods mentioned", anchor=at("History"))
@@ -1197,7 +1197,6 @@ def language_rules(rep, text, tpages):
         (r"\bdemon[- ]kings?\b|\bdemons?\b|\bdemoness\b", "use 'Asura' instead of"),
         (r"\bserpent[- ](gods?|deit\w+)\b|\bsnake[- ](gods?|deit\w+)\b", "use 'Naga Devatha' instead of"),
         (r"\bsubsidiary deit\w+\b", "use 'sub deity' or 'other deity' instead of"),
-        (r"\bsub-?deit(y|ies)\b", "use 'sub deity' / 'sub deities' (two words, no hyphen) instead of"),
     ]
     for rx, advice in rules:
         for k in dict.fromkeys(m.group(0) for m in re.finditer(rx, text, re.I)):
