@@ -245,6 +245,17 @@ def download(job_id, name):
     return send_from_directory(JOBS_DIR / job_id, safe_name(name), as_attachment=True)
 
 
+@app.get("/cron")
+def cron():
+    """Small page for a cron service to open regularly, so Render's free plan does not put the site to sleep."""
+    busy = sum(1 for j in list(jobs.values()) if j["status"] != "done")
+    html = ('<!DOCTYPE html><html lang="en"><meta charset="utf-8">'
+            '<meta name="viewport" content="width=device-width"><title>Proof-check status</title>'
+            '<body style="font:16px/1.5 system-ui,sans-serif;margin:40px">'
+            f'<h1 style="font-size:20px">OK</h1><p>Proof-check is running. Checks in progress: {busy}</p></body></html>')
+    return html, 200, {"Cache-Control": "no-store"}
+
+
 @app.errorhandler(413)
 def too_big(_):
     return jsonify(error=f"Upload is larger than {MAX_UPLOAD_MB} MB."), 413
