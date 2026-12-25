@@ -5,7 +5,7 @@
       "must_find": [
         {
           "name": "Navaratri has no English month",
-          "pattern": "Malayalam months given without the English months|Festivals:.*Navaratri.*(English month|September|October)"
+          "pattern": "Festivals: no English months given|Festivals:.*Navaratri.*(English month|September|October)"
         },
         {
           "name": "Shivaratri / Mandala / Vinayaka Chathurthi have no English month",
@@ -46,8 +46,8 @@
           "pattern": "(?i)Festivals:[^\\n]*(Ekadashi|Thiruvonam)[^\\n]*(no English month|without an English month|English month)"
         },
         {
-          "name": "Missing Malayalam month reported",
-          "pattern": "(?i)without the Malayalam month|no Malayalam month|Malayalam month (is )?missing"
+          "name": "Malayalam month mentioned",
+          "pattern": "(?i)Malayalam (calendar )?month"
         },
         {
           "name": "'Thekkumkur royal dynasty' reported as a duplicate word",

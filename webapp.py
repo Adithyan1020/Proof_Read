@@ -420,7 +420,7 @@ PAGE = r"""<!DOCTYPE html>
   <div id="help">
     <b>How it works</b>
     <ul>
-      <li><b>Red errors</b> must be fixed. <b>Yellow warnings</b> should be checked: they may be fine for this temple.</li>
+      <li><b>Red errors</b> are spelling mistakes, missing or misplaced full stops and commas, spacing mistakes, and words the book must not use (such as slave, demon, serpent god or monkey king): they must be fixed. <b>Yellow warnings</b> are everything else: check them, they may be fine for this temple.</li>
       <li>Download the <b>marked copy</b> to see every issue highlighted in the document itself. In a PDF, click a highlight to read its note; in Word, each highlight has a comment in the margin.</li>
       <li>Locations: <b>p12</b> is the page number shown in the PDF viewer; Word files show the paragraph number.</li>
       <li>Tick <b>&#10003;</b> next to an issue once you have fixed it, to keep track. Ticks are kept in this browser only.</li>

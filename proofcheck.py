@@ -5,6 +5,10 @@ Temples of Kerala - content proof-checker (follows the "Checklist for Temple Dat
 Checks the CONTENT of a laid-out PDF (same template as 306-315.pdf / 326-340.pdf /
 379-390.pdf). Font sizes, spacing and margins are not checked.
 
+Errors: spelling mistakes; missing, extra or misplaced full stops and commas; spacing; and
+words the book must not use (slave, demon, serpent god, monkey king).
+Everything else (grammar, missing content, order, layout) is a warning.
+
 Always checked (no API needed)
   * temple count and numbering, footer wording 'Kerala X to Y'
   * title wording, location line 'Place, Taluk, Dist. District.'
@@ -18,7 +22,7 @@ Always checked (no API needed)
     instructions; contact details; map link. Distances from nearby towns are optional.
   * at least 7 photographs per temple
   * language rules: British spelling, no comma before 'and', 'Asura' not
-    'demon', 'Naga Devatha' not 'serpent gods', 'Lord Hanuman / Hanuman Swamy',
+    'demon', 'Naga Devatha' not 'serpent gods', never 'monkey king', 'Lord Hanuman / Hanuman Swamy',
     'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
     name spellings
 
@@ -30,7 +34,7 @@ With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Gr
   * Legend: given
   * Architecture: entrance > pathway > flagpost > mandapas > Nalambalam >
     path to Sreekovil > Sreekovil > art > main deity > sub deities
-  * Festivals: English month (Malayalam month optional), a short description of each
+  * Festivals: English month, a short description of each
   * Offerings: at least 3 main offerings, each described
   * Timings: the 8 items in order (opening ... closing pooja, then closing time)
   * grammar, punctuation, British English, contradictions between paragraphs
@@ -107,7 +111,7 @@ KEY_HIGHLIGHT_ITEMS = {
                                          r"prohibit|permitted|mobile phone|footwear",
     "contact details": r"contact|phone|\+91|\b\d{10,}\b",
 }
-KEY_HIGHLIGHT_OPTIONAL = {"special instructions for devotees"}   # a warning, not an error, if missing
+KEY_HIGHLIGHT_OPTIONAL = {"special instructions for devotees"}   # not every temple has this
 MAPS_URL_RE = re.compile(r"https?://(maps\.app\.goo\.gl|goo\.gl/maps|www\.google\.[a-z.]+/maps)/\S+")
 SUBTITLE_RE = re.compile(r"^[A-Z][\w'\- ]*(, [A-Z][\w'\- ]*)*, Dist\. [A-Z][a-z]+\.?$")
 SUBTITLE_ENDS_WITH_PERIOD = True
@@ -115,8 +119,8 @@ FOOTER_FORMAT = "Kerala {first} to {last}"
 SMALL_WORDS = {"of", "and", "the", "at", "in", "on", "a", "an"}
 
 ENGLISH_MONTHS = r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\b"
-MALAYALAM_MONTHS = (r"\b(Chingam|Kanni|Thulam|Thulaam|Vrischikam|Vrishchikam|Vruschikam|Dhanu|Makaram|"
-                    r"Kumbham|Kumbam|Meenam|Medam|Edavam|Idavam|Mithunam|Karkidakam|Karkkidakam|Karkataka)\b")
+# Users from other states do not use Malayalam months: AI findings about them are not shown.
+MALAYALAM_MONTH_RE = re.compile(r"\bMalayalam (?:calendar )?months?\b", re.I)
 DATE_OR_PERIOD = (r"\b(1[0-9]{3}|20[0-2][0-9])s?\b|\b\d{1,2}(st|nd|rd|th)[- ]century\b|\bcentur(y|ies)\b|"
                   r"\b(AD|CE|BC|BCE)\b|\bera\b|\bperiod\b|\bdynasty\b|\breign\b|\binscription")
 
@@ -292,13 +296,13 @@ Legend: the important legend or legends of the temple.
 
 Architecture: describe in this order: {"; ".join(ARCHITECTURE_ORDER)}. The main deity and the sub deities belong at the end of the architecture section, the main deity first and the sub deities after it: a main deity described before the sub deities is correct, never report it. A deity the entry presents as being as important as the main deity, or as the reason the temple is famous (such as Goddess Saraswati at a Dakshina Mookambika temple), is not a sub deity: her shrine may be described beside or right after the main deity, and must not be reported as a sub deity out of place. Items that do not exist at a temple may be absent.
 
-Festivals: the important festivals and auspicious days, each yearly festival with the English month (the Malayalam month is optional: temples outside Kerala do not use it), a short description of each, and the religious or traditional significance of important days.
+Festivals: the important festivals and auspicious days, each yearly festival with the English month, a short description of each, and the religious or traditional significance of important days.
 
 Offerings: at least 3 main offerings, each with a short description. Other offerings may be listed by name only.
 
 Timings, in this order: {"; ".join(TIMING_ORDER)}. Each pooja comes before the closing time that follows it.
 
-General: British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity" ("sub-deity" with a hyphen is also fine: never report it). Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
+General: British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; the name (such as "Lord Hanuman" or "Sugriva") instead of "monkey king" or "monkey god"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity" ("sub-deity" with a hyphen is also fine: never report it). Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
 
 HOW TO REPORT
 
@@ -307,7 +311,7 @@ HOW TO REPORT
 - misplaced: content that sits in the wrong place in the section order, with paragraph numbers, the section it belongs to, and where it should go. A brief cross-reference is not misplaced.
 - introduction: whether the introduction gives the location, the main deity and the significance.
 - architecture_issues: items described out of the required order, or main deity / sub deities placed outside the end of the architecture section.
-- festival_issues: yearly festivals without an English month, or festivals without a short description. Never report a missing Malayalam month. Observances that come round every month or week (Ekadashi, Thiruvonam, Ayilyam, Moolam and other star days, Sankranthi, Fridays and other weekdays) have no month: never ask for one.
+- festival_issues: yearly festivals without an English month, or festivals without a short description. Never mention Malayalam months in a finding, missing or present: the readers come from other states and do not use them. Say only that the festival has no English month. Observances that come round every month or week (Ekadashi, Thiruvonam, Ayilyam, Moolam and other star days, Sankranthi, Fridays and other weekdays) have no month: never ask for one.
 - offerings_count: how many distinct main offerings are described. offerings_issues: main offerings lacking a description (other offerings named in a list need none).
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
 - content_issues: history mixed with legend; statements in the entry that contradict each other. Never report a claim for being unverified, unsourced or stated as fact without evidence: that is not checked. Quote the exact words.
@@ -577,7 +581,7 @@ class Report:
         self.lines.append(f"  {tag} {msg}{where}")
 
     def text(self):
-        """The report. Within each temple, full stop / comma / spacing issues come first, then spelling."""
+        """The report. Within each temple errors come first, then warnings."""
         out, run = [], []
         for line in "\n".join(self.lines).split("\n"):
             if ITEM_LINE_RE.match(line) or line.startswith("        "):
@@ -599,9 +603,9 @@ def issue_priority(line):
 
 
 def order_issues(run):
-    """Issue lines sorted by importance (keeping their order otherwise); listing lines after them."""
+    """Errors first, then issue lines sorted by importance (keeping their order otherwise); listing lines after them."""
     items = [l for l in run if ITEM_LINE_RE.match(l)]
-    return sorted(items, key=issue_priority) + [l for l in run if not ITEM_LINE_RE.match(l)]
+    return sorted(items, key=lambda l: (not l.startswith("  [ERROR]"), issue_priority(l))) + [l for l in run if not ITEM_LINE_RE.match(l)]
 
 
 # ================================================================ PAGE PARSING
@@ -1062,12 +1066,8 @@ def section_rules(rep, pars, title_anchor):
     if idx["History"] and not re.search(DATE_OR_PERIOD, text_of("History"), re.I):
         rep.add("WARN", "History: no years, dates or historical periods mentioned", anchor=at("History"))
     fest = text_of("Festivals")
-    if fest:
-        has_ml, has_en = re.search(MALAYALAM_MONTHS, fest), re.search(ENGLISH_MONTHS, fest)
-        msg = ("Malayalam months given without the English months" if has_ml and not has_en else
-               "no months given" if not has_en and not has_ml else None)
-        if msg:
-            rep.add("ERROR", f"Festivals: {msg}", anchor=at("Festivals"))
+    if fest and not re.search(ENGLISH_MONTHS, fest):
+        rep.add("WARN", "Festivals: no English months given", anchor=at("Festivals"))
 
 
 def changed_words(old, new, context=3):
@@ -1118,10 +1118,10 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
 
     # order
     if data["missing_sections"]:
-        rep.add("ERROR", f"Section(s) missing: {', '.join(data['missing_sections'])}", anchor=title_anchor)
+        rep.add("WARN", f"Section(s) missing: {', '.join(data['missing_sections'])}", anchor=title_anchor)
     for m in data["misplaced"]:
         nums = para_numbers(m["paragraphs"], len(pars))
-        rep.add("ERROR", f"Order: {m['section']} content out of place - {m['problem']}",
+        rep.add("WARN", f"Order: {m['section']} content out of place - {m['problem']}",
                 rects=par_areas(pars, nums), anchor=title_anchor)
     if not data["missing_sections"] and not data["misplaced"]:
         rep.add("OK", "All sections present and in checklist order")
@@ -1130,10 +1130,12 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
     gaps = [k for k, v in (("location", "gives_location"), ("main deity", "gives_main_deity"),
                            ("significance", "gives_significance")) if not data["introduction"][v]]
     if gaps:
-        rep.add("ERROR", f"Introduction does not give: {', '.join(gaps)}", anchor=at("Introduction"))
+        rep.add("WARN", f"Introduction does not give: {', '.join(gaps)}", anchor=at("Introduction"))
     for issue in data["architecture_issues"]:
         rep.add("WARN", f"Architecture: {issue}", anchor=at("Architecture"))
     for issue in data["festival_issues"]:
+        if MALAYALAM_MONTH_RE.search(issue):
+            continue
         rep.add("WARN", f"Festivals: {issue}", anchor=at("Festivals"))
 
     # offerings
@@ -1145,12 +1147,14 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
 
     # timings
     if data["timings_missing"]:
-        rep.add("ERROR", f"Timings missing: {', '.join(data['timings_missing'])}", anchor=at("Timings"))
+        rep.add("WARN", f"Timings missing: {', '.join(data['timings_missing'])}", anchor=at("Timings"))
     for issue in data["timings_order_issues"]:
         rep.add("WARN", f"Timings order: {issue}", anchor=at("Timings"))
 
     # content and language - highlighted where quoted
     for c in data["content_issues"]:
+        if MALAYALAM_MONTH_RE.search(c["problem"]):
+            continue
         rep.add("WARN", f"Content ({c['category']}): \"{short(c['quote'], 70)}\" - {c['problem']}", **quoted(c["quote"]))
     for l in data["language_issues"]:
         change = changed_words(l["quote"], l["correction"])
@@ -1160,7 +1164,8 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
         if re.search(r",\s+and\b", l["correction"]) and not re.search(r",\s+and\b", l["quote"]):
             continue                  # house style: no comma before "and"
         kind = l.get("type", "grammar")
-        level = "ERROR" if kind in ("spelling", "comma", "full stop", "spacing", "punctuation") else "WARN"
+        banned = kind == "terminology" and any(re.search(rx, l["quote"], re.I) for rx, _ in BANNED_WORDS)
+        level = "ERROR" if banned or kind in ("spelling", "comma", "full stop", "spacing") else "WARN"
         rep.add(level, f"{kind.capitalize()}: \"{before}\" -> \"{after}\" ({l['reason']})", **quoted(l["quote"]))
 
     if verbose:
@@ -1169,6 +1174,15 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
 
 
 # ============================================================= LANGUAGE RULES
+# Words the book must not use: (pattern, advice shown before the word). Always errors.
+BANNED_WORDS = [
+    (r"\bdemon[- ]kings?\b|\bdemons?\b|\bdemoness(?:es)?\b", "use 'Asura' instead of"),
+    (r"\b(?:serpent|snake)[- ](?:gods?|goddess(?:es)?|deit\w+)\b", "use 'Naga Devatha' instead of"),
+    (r"\bmonkey[- ](?:kings?|gods?|deit\w+)\b", "use the name (such as 'Lord Hanuman' or 'Sugriva') instead of"),
+    (r"\b(?:en)?slav(?:e|es|ed|ery|ing|ish)\b", "rephrase the sentence without the term"),
+]
+
+
 def language_rules(rep, text, tpages):
     words = Counter(w.lower() for w in re.findall(r"[A-Za-z]+", text))
     us = {w: (US_TO_UK[w], (), ()) for w in words if w in US_TO_UK}
@@ -1193,16 +1207,11 @@ def language_rules(rep, text, tpages):
     for c in dict.fromkeys(m.group(0) for m in re.finditer(r"\b[\w'-]+(?: [\w'-]+)?, and\b", text)):
         rep.add("ERROR", f"Comma before 'and': \"{c}\" -> \"{c.replace(', and', ' and')}\"", quote=c, pages=tpages)
 
-    rules = [
-        (r"\bdemon[- ]kings?\b|\bdemons?\b|\bdemoness\b", "use 'Asura' instead of"),
-        (r"\bserpent[- ](gods?|deit\w+)\b|\bsnake[- ](gods?|deit\w+)\b", "use 'Naga Devatha' instead of"),
-        (r"\bsubsidiary deit\w+\b", "use 'sub deity' or 'other deity' instead of"),
-    ]
-    for rx, advice in rules:
+    rules = [("ERROR", rx, advice) for rx, advice in BANNED_WORDS]
+    rules.append(("WARN", r"\bsubsidiary deit\w+\b", "use 'sub deity' or 'other deity' instead of"))
+    for level, rx, advice in rules:
         for k in dict.fromkeys(m.group(0) for m in re.finditer(rx, text, re.I)):
-            rep.add("WARN", f"Terminology: {advice} '{k}'", quote=k, pages=tpages)
-    for k in dict.fromkeys(m.group(0) for m in re.finditer(r"\b(?:en)?slav(?:e|es|ed|ery|ing|ish)\b", text, re.I)):
-        rep.add("ERROR", f"Terminology: do not use the term '{k}' - rephrase it", quote=k, pages=tpages)
+            rep.add(level, f"Terminology: {advice} '{k}'", quote=k, pages=tpages)
     bare = [m for m in re.finditer(r"\bHanuman\b", text)
             if not re.search(r"(Lord|Sree|Sri)\s+$", text[max(0, m.start() - 6):m.start()])
             and not re.match(r"\s+(Swamy|Swami|Jayanthi|Jayanti)", text[m.end():m.end() + 10])]
@@ -1282,11 +1291,11 @@ def key_highlights_missing(kh_text):
 
 
 def report_key_highlights(rep, missing, rects):
-    """Missing items are errors, except ones not every temple has, which are warnings."""
+    """Missing items are warnings; ones not every temple has are listed apart."""
     required = [m for m in missing if m not in KEY_HIGHLIGHT_OPTIONAL]
     optional = [m for m in missing if m in KEY_HIGHLIGHT_OPTIONAL]
     if required:
-        rep.add("ERROR", "Key highlights missing: " + "; ".join(required), rects=rects)
+        rep.add("WARN", "Key highlights missing: " + "; ".join(required), rects=rects)
     if optional:
         rep.add("WARN", "Key highlights missing (not every temple has this): " + "; ".join(optional), rects=rects)
     if not missing:
@@ -1321,7 +1330,7 @@ def variant_spellings(rep, text, pages):
 
 def title_checks(rep, title, title_loc, pages):
     for w in [w for w in title.split() if w[0].islower() and w not in SMALL_WORDS]:
-        rep.add("ERROR", f"Title word not capitalised: '{w}'", word=(w, (), ()), pages=pages)
+        rep.add("WARN", f"Title word not capitalised: '{w}'", word=(w, (), ()), pages=pages)
     if not re.search(r"\bTemple$", title):
         rep.add("WARN", "Title does not end with 'Temple'", rects=title_loc)
     if re.search(r"\bSri\b", title):
@@ -1330,9 +1339,12 @@ def title_checks(rep, title, title_loc, pages):
 
 def subtitle_checks(rep, subtitle, sub_loc, title_anchor):
     if not subtitle:
-        rep.add("ERROR", "Location line (subtitle) missing under the title", anchor=title_anchor)
+        rep.add("WARN", "Location line (subtitle) missing under the title", anchor=title_anchor)
     elif not SUBTITLE_RE.match(subtitle):
-        rep.add("ERROR", f"Location line should read 'Place, Taluk, Dist. District.' - got '{subtitle}'", rects=sub_loc)
+        # a missing comma or full stop is an error; any other difference from the format is a warning
+        stops = re.search(r"[^,\s]\s+Dist\b|\bDist\b(?!\.)", subtitle) or SUBTITLE_ENDS_WITH_PERIOD != subtitle.endswith(".")
+        rep.add("ERROR" if stops else "WARN",
+                f"Location line should read 'Place, Taluk, Dist. District.' - got '{subtitle}'", rects=sub_loc)
     elif SUBTITLE_ENDS_WITH_PERIOD != subtitle.endswith("."):
         rep.add("ERROR", f"Location line {'must' if SUBTITLE_ENDS_WITH_PERIOD else 'must not'} end with a full stop: "
                          f"'{subtitle}'", rects=sub_loc)
@@ -1382,7 +1394,7 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
             s["role"] = "cover"
         mm = re.search(r"(\d{2,4})\s*-\s*(\d{2,4})", " ".join(s["text"] for s in pages[0]["spans"]))
         if mm and first_no and (int(mm.group(1)), int(mm.group(2))) != (first_no, last_no):
-            rep.add("ERROR", f"Cover range {mm.group(0)} does not match file name range {first_no}-{last_no}",
+            rep.add("WARN", f"Cover range {mm.group(0)} does not match file name range {first_no}-{last_no}",
                     quote=mm.group(0), pages=[0])
         elif mm and not first_no:
             first_no, last_no = int(mm.group(1)), int(mm.group(2))
@@ -1395,7 +1407,7 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
             temples[-1].append(i)
     if first_no:
         want = last_no - first_no + 1
-        rep.add("OK" if want == len(temples) else "ERROR",
+        rep.add("OK" if want == len(temples) else "WARN",
                 f"{len(temples)} temple entries found, {want} expected for {first_no}-{last_no}")
     else:
         rep.add("INFO", f"{len(temples)} temple entries found (name the file like 306-315.pdf to check the count)")
@@ -1411,11 +1423,11 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
         if want_footer and ft != want_footer:
             fp = [x - 1 for x in footer_pages[ft]]
             if ft == "(missing)":
-                rep.add("ERROR", f"Footer missing - should be '{want_footer}'",
+                rep.add("WARN", f"Footer missing - should be '{want_footer}'",
                         rects=[(x, pymupdf.Rect(0, doc[x].rect.height - 45, doc[x].rect.width, doc[x].rect.height))
                                for x in fp])
             else:
-                rep.add("ERROR", f"Footer reads '{ft}' - should be '{want_footer}'", quote=ft, pages=fp)
+                rep.add("WARN", f"Footer reads '{ft}' - should be '{want_footer}'", quote=ft, pages=fp)
     if want_footer and set(footers) == {want_footer}:
         rep.add("OK", f"Footer '{want_footer}' on every page")
 
@@ -1435,9 +1447,9 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
         sub_rects = [(tp[0], pymupdf.Rect(s["bbox"])) for s in subs]
 
         if not hdr:
-            rep.add("ERROR", "Temple number missing at the top of the first page", anchor=title_anchor)
+            rep.add("WARN", "Temple number missing at the top of the first page", anchor=title_anchor)
         elif first_no and hdr[0] != str(first_no + n):
-            rep.add("ERROR", f"Temple number is {hdr[0]}, expected {first_no + n}", quote=hdr[0], pages=[tp[0]])
+            rep.add("WARN", f"Temple number is {hdr[0]}, expected {first_no + n}", quote=hdr[0], pages=[tp[0]])
 
         # title / location line
         title_checks(rep, title, title_rects, [tp[0]])
@@ -1465,7 +1477,7 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
 
         # key highlights
         if not kh:
-            rep.add("ERROR", "Key highlights section missing", anchor=title_anchor)
+            rep.add("WARN", "Key highlights section missing", anchor=title_anchor)
         else:
             kh_rect = [(kp, pymupdf.Rect(kh[0][1]["bbox"]))]
             uy = next((s["bbox"][3] for p, s in urls if p == kp), 10_000)
@@ -1474,12 +1486,12 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
             x_kh = kh[0][1]["x0"]
             dots = sum(1 for d in pages[kp]["dots"] if ky < d.y0 < uy and d.x0 < x_kh + 40)
             if max(glyphs, dots) < 3:
-                rep.add("ERROR", "Key highlights are not in bullet points", rects=kh_rect)
+                rep.add("WARN", "Key highlights are not in bullet points", rects=kh_rect)
             missing = key_highlights_missing(kh_text)
             if not urls:
                 missing.append("map link")
             elif not MAPS_URL_RE.search(urls[0][1]["text"].strip()):
-                rep.add("ERROR", f"Map link is not a Google Maps link: {urls[0][1]['text'].strip()}",
+                rep.add("WARN", f"Map link is not a Google Maps link: {urls[0][1]['text'].strip()}",
                         rects=[(urls[0][0], pymupdf.Rect(urls[0][1]["bbox"]))])
             report_key_highlights(rep, missing, kh_rect)
 
@@ -1491,7 +1503,7 @@ def check_pdf(path, verbose=False, ai=None, marked_path=None):
                 if not is_map:
                     photos.add((p, round(r.x0), round(r.y0)))
         if len(photos) < MIN_PHOTOS:
-            rep.add("ERROR", f"Only {len(photos)} photograph(s) - checklist asks for at least {MIN_PHOTOS}-8",
+            rep.add("WARN", f"Only {len(photos)} photograph(s) - checklist asks for at least {MIN_PHOTOS}-8",
                     anchor=title_anchor)
 
         # section order and checklist content
@@ -1832,14 +1844,14 @@ def check_word(path, verbose=False, ai=None, marked_path=None):
 
         # key highlights
         if kh_head is None:
-            rep.add("ERROR", "Key highlights section missing (add a 'Key highlights' heading)", anchor=title_anchor)
+            rep.add("WARN", "Key highlights section missing (add a 'Key highlights' heading)", anchor=title_anchor)
         else:
             kh_text = " ".join(t for _, t, _ in kh_items)
             kh_loc = [(kh_head, None)]
             items = [(i, b) for i, t, b in kh_items if not is_map_line(t, paras[i])]   # map line need not be a bullet
             plain = [i for i, b in items if not b]
             if plain:
-                rep.add("ERROR", f"Key highlights: {len(plain)} of {len(items)} item(s) are not bullet points",
+                rep.add("WARN", f"Key highlights: {len(plain)} of {len(items)} item(s) are not bullet points",
                         rects=[(i, None) for i in plain])
             missing = key_highlights_missing(kh_text)
             links = [h.address for i, _, _ in kh_items for h in paras[i].hyperlinks if h.address]
@@ -1847,11 +1859,11 @@ def check_word(path, verbose=False, ai=None, marked_path=None):
             if not links:
                 missing.append("map link")
             elif not any(MAPS_URL_RE.search(u) for u in links):
-                rep.add("ERROR", f"Map link is not a Google Maps link: {links[0]}", rects=kh_loc)
+                rep.add("WARN", f"Map link is not a Google Maps link: {links[0]}", rects=kh_loc)
             report_key_highlights(rep, missing, kh_loc)
             photos -= kh_photos                      # a map screenshot is not a temple photograph
         if photos < MIN_PHOTOS:
-            rep.add("ERROR", f"Only {photos} photograph(s) - checklist asks for at least {MIN_PHOTOS}-8",
+            rep.add("WARN", f"Only {photos} photograph(s) - checklist asks for at least {MIN_PHOTOS}-8",
                     anchor=title_anchor)
 
         # structure from headings (exact) when the entry uses section headings
@@ -1862,11 +1874,11 @@ def check_word(path, verbose=False, ai=None, marked_path=None):
             rep.add("INFO", "Headings: " + " > ".join(seq))
             for sec in BODY_SECTIONS:
                 if sec not in seq:
-                    rep.add("ERROR", f"Section missing: no '{sec}' heading", anchor=title_anchor)
+                    rep.add("WARN", f"Section missing: no '{sec}' heading", anchor=title_anchor)
             top = -1
             for i, h in body_heads:
                 if SECTIONS.index(h) < top:
-                    rep.add("ERROR", f"Order: '{h}' heading comes after a later section", rects=[(i, None)])
+                    rep.add("WARN", f"Order: '{h}' heading comes after a later section", rects=[(i, None)])
                 top = max(top, SECTIONS.index(h))
             for h, c in Counter(seq).items():
                 if c > 1:
