@@ -10,6 +10,7 @@ The AI review uses AICREDITS_API_KEY (Claude), with GROQ_API_KEY as free backup,
 the environment, e.g. on Render).
 Uploaded files and results are kept in the web_jobs folder next to this script.
 """
+import json
 import os
 import queue
 import re
@@ -27,6 +28,7 @@ import proofcheck as pc
 
 HERE = Path(__file__).resolve().parent
 JOBS_DIR = HERE / "web_jobs"
+WRONG_FILE = HERE / "wrong_findings.jsonl"   # findings the editors marked as wrong, one per line
 PORT = int(os.environ.get("PORT", 8000))     # Render sets PORT
 MAX_UPLOAD_MB = 200
 
@@ -37,6 +39,7 @@ jobs = {}                       # job id -> state shown to the browser
 work = queue.Queue()            # one job at a time
 ai_lock = threading.Lock()
 edit_lock = threading.Lock()    # one save of edited suggestions at a time
+wrong_lock = threading.Lock()   # one change to WRONG_FILE at a time
 _ai = None
 
 
@@ -238,6 +241,53 @@ def save_edits(job_id, n):
     return jsonify(errors=f["errors"], warnings=f["warnings"])
 
 
+def read_wrong():
+    try:
+        return [json.loads(line) for line in WRONG_FILE.read_text(encoding="utf-8").splitlines() if line.strip()]
+    except FileNotFoundError:
+        return []
+
+
+@app.post("/api/job/<job_id>/file/<int:n>/wrong")
+def mark_wrong(job_id, n):
+    """Record a finding the editor says is wrong, so the checker can be corrected later."""
+    job = jobs.get(job_id)
+    if job is None or not 0 <= n < len(job["files"]) or job["files"][n]["status"] != "done":
+        abort(404)
+    data = request.get_json(silent=True)
+    clean = clean_sections([data]) if isinstance(data, dict) else None
+    if not clean or len(clean[0]["items"]) != 1:
+        return jsonify(error="Could not read the finding."), 400
+    entry = {"id": uuid.uuid4().hex[:12], "time": time.strftime("%Y-%m-%d %H:%M"), "document": job["files"][n]["name"],
+             "temple": clean[0]["title"], "ai_review": job["ai"], **clean[0]["items"][0]}
+    line = json.dumps(entry, ensure_ascii=False)
+    with wrong_lock, WRONG_FILE.open("a", encoding="utf-8") as out:
+        out.write(line + "\n")
+    print("WRONG FINDING:", line, flush=True)        # also in the server log: Render's free plan loses files on restart
+    return jsonify(id=entry["id"])
+
+
+@app.delete("/api/wrong/<wrong_id>")
+def undo_wrong(wrong_id):
+    with wrong_lock:
+        entries = read_wrong()
+        kept = [e for e in entries if e["id"] != wrong_id]
+        if len(kept) == len(entries):
+            abort(404)
+        WRONG_FILE.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in kept), encoding="utf-8")
+    print("WRONG FINDING UNDONE:", wrong_id, flush=True)
+    return jsonify(ok=True)
+
+
+@app.get("/wrong-findings")
+def wrong_findings():
+    """Download every finding marked as wrong."""
+    with wrong_lock:
+        text = json.dumps(read_wrong(), ensure_ascii=False, indent=1)
+    return text, 200, {"Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store",
+                       "Content-Disposition": "attachment; filename=wrong_findings.json"}
+
+
 @app.get("/download/<job_id>/<path:name>")
 def download(job_id, name):
     if job_id not in jobs or not re.fullmatch(r"[0-9a-f]{12}", job_id):
@@ -382,6 +432,7 @@ PAGE = r"""<!DOCTYPE html>
   li:hover .acts,li:focus-within .acts{opacity:1}
   .acts .iconbtn{font-size:15px;padding:3px 6px}
   .acts .iconbtn.ed:hover{color:var(--accent)}
+  .acts .wrong{font-size:12px;font-weight:600;white-space:nowrap}
   li.fixed .txt{opacity:.5;text-decoration:line-through}
   li.fixed .tag{opacity:.5}
   textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:7px;padding:6px 8px;font-size:14px;resize:vertical}
@@ -425,6 +476,7 @@ PAGE = r"""<!DOCTYPE html>
       <li>Locations: <b>p12</b> is the page number shown in the PDF viewer; Word files show the paragraph number.</li>
       <li>Tick <b>&#10003;</b> next to an issue once you have fixed it, to keep track. Ticks are kept in this browser only.</li>
       <li>You can correct the list: <b>&#9998;</b> edits a suggestion, <b>&#128465;</b> removes it, clicking <b>Error/Warn</b> switches its level, and <b>+ Add a note</b> adds your own. The downloaded report follows your edits; the marked copy does not change.</li>
+      <li>If the checker is mistaken, click <b>Wrong</b>: the finding leaves the list and is recorded, so the checker can be improved. Use <b>&#128465;</b> for a correct finding you simply do not need. <a href="/wrong-findings">Download the wrong findings</a>.</li>
       <li>Font sizes, colours and margins are not checked. Long sections are never flagged, only missing or too-short content.</li>
     </ul>
   </div>
@@ -643,7 +695,8 @@ function itemHtml(x, editable, jobId, n){
     ${fixable ? `<input type="checkbox" class="fix" title="Mark as fixed" aria-label="Mark as fixed"${fixed ? " checked" : ""}>` : "<span></span>"}
     ${editable && fixable ? `<button class="tag" title="${tip}">${tag}</button>` : `<span class="tag">${tag}</span>`}
     <div class="body"><div class="txt">${pretty(x.text)}</div>${x.where ? `<span class="where">${esc(x.where)}</span>` : ""}</div>
-    ${editable ? `<div class="acts"><button class="iconbtn ed" title="Edit this suggestion" aria-label="Edit">&#9998;</button>
+    ${editable ? `<div class="acts">${fixable && x.where !== "added by hand" ? '<button class="iconbtn wrong" title="The checker is mistaken: remove this and record it">Wrong</button>' : ""}
+      <button class="iconbtn ed" title="Edit this suggestion" aria-label="Edit">&#9998;</button>
       <button class="iconbtn rm" title="Remove this suggestion" aria-label="Remove">&#128465;</button></div>` : "<span></span>"}</li>`;
 }
 
@@ -708,8 +761,30 @@ function toast(text, undo){
   const t = $("#toast");
   t.innerHTML = `<span>${esc(text)}</span>` + (undo ? '<button>Undo</button>' : "");
   t.classList.remove("hidden");
-  if (undo) t.querySelector("button").onclick = () => { undo(); t.classList.add("hidden"); };
+  if (undo) t.querySelector("button").onclick = () => { t.classList.add("hidden"); undo(); };
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.add("hidden"), 6000);
+}
+function removeItem(li, text, onUndo){
+  const card = li.closest(".file"), ul = li.parentNode, next = li.nextSibling;
+  li.remove(); save(card);
+  toast(text, () => { ul.insertBefore(li, next && next.parentNode === ul ? next : null); save(card); if (onUndo) onUndo(); });
+}
+async function markWrong(li, btn){
+  const card = li.closest(".file");
+  btn.disabled = true;
+  try {
+    const r = await fetch(`/api/job/${card.dataset.job}/file/${card.dataset.n}/wrong`, {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({title: li.closest("details.sec").dataset.title,
+                            items: [{level: li.dataset.level, text: li.dataset.text, where: li.dataset.where}]})});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "please try again");
+    removeItem(li, "Recorded as a wrong finding", async () => {
+      const u = await fetch("/api/wrong/" + d.id, {method: "DELETE"}).catch(() => null);
+      if (!u || !u.ok) toast("The finding is back in the list, but its record could not be deleted");
+    });
+  } catch (e) { toast("Could not record it: " + e.message); }
+  btn.disabled = false;
 }
 function startEdit(li){
   if (li.querySelector("textarea")) return;
@@ -769,12 +844,8 @@ results.addEventListener("click", e => {
   }
   if (e.target.closest(".addbtn")) { addItem(e.target.closest(".addrow")); return; }
   if (e.target.closest(".ed")) { startEdit(e.target.closest("li")); return; }
-  if (e.target.closest(".rm")) {
-    const li = e.target.closest("li"), ul = li.parentNode, next = li.nextSibling;
-    li.remove(); save(card);
-    toast("Suggestion removed", () => { ul.insertBefore(li, next); save(card); });
-    return;
-  }
+  if (e.target.closest(".rm")) { removeItem(e.target.closest("li"), "Suggestion removed"); return; }
+  if (e.target.closest(".wrong")) { markWrong(e.target.closest("li"), e.target.closest(".wrong")); return; }
   const tagBtn = e.target.closest("button.tag");
   if (tagBtn) {
     const li = tagBtn.closest("li"), lv = li.dataset.level === "ERROR" ? "WARN" : "ERROR";

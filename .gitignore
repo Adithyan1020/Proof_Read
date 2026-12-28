@@ -3,6 +3,7 @@
 
 # runtime data
 web_jobs/
+wrong_findings.jsonl
 .proofcheck_ai_cache.json
 .proofcheck_ai_spend.json
 __pycache__/
