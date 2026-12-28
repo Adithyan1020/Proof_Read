@@ -278,7 +278,7 @@ GROQ_EFFORT = "low"                 # low keeps each request inside the free tie
 GROQ_TPM = 8000                     # tokens per minute on the Groq plan (free tier: 8000)
 GROQ_MAX_OUTPUT = 6000              # reply allowance; made smaller automatically if Groq refuses the request
 GROQ_MIN_OUTPUT = 1800              # below this the review cannot fit, so the request is not sent
-AI_PROMPT_VERSION = "6"             # cached results are redone when this, the prompt or the tool changes
+AI_PROMPT_VERSION = "7"             # cached results are redone when this, the prompt or the tool changes
 
 AI_SYSTEM = f"""You are the editor of the reference book "Temples of Kerala - Unique Features". You check one temple entry against the house checklist below and report what an editor must fix.
 
@@ -315,11 +315,33 @@ HOW TO REPORT
 - offerings_count: how many distinct main offerings are described. offerings_issues: main offerings lacking a description (other offerings named in a list need none).
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
 - content_issues: history mixed with legend; statements in the entry that contradict each other. Never report a claim for being unverified, unsourced or stated as fact without evidence: that is not checked. Quote the exact words.
-- language_issues: read every sentence. Report first, as most important: spelling mistakes (misspelt English words, and the same name spelt two different ways in the entry), comma and full stop errors (missing, extra or misplaced), and spacing errors (two words run together, no space after a comma or full stop, a space before a comma or full stop). Then grammar and terminology errors. At most 25. Quote the exact words (a few words around the error) and give the corrected words; type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings, the comma before "and", lower-case am/pm and mixed spellings of common temple words (Puja and Pooja, Saraswati and Saraswathi and the like); those are checked separately.
-
 LENGTH IS NEVER A PROBLEM: never report a section, paragraph, sentence or description for being long, detailed or not concise, or for having more paragraphs, sentences, festivals or offerings than the checklist suggests. Report only content that is missing or too short.
 
 Report only real problems. Return empty lists when a part is fine."""
+
+# Proofreading is a request of its own, so the language gets the AI's full attention.
+LANGUAGE_RULES = """House style: never suggest adding a comma before "and"; time ranges such as 10:00–10:30 am take no spaces around the dash; Malayalam and Sanskrit words and names (Ushapooja, Uchapooja, Pinvilakku, Naga-raja) are spelt as the entry spells them: report them only when the entry spells the same word two different ways, and never split, join or re-hyphenate them. Report clear errors only, not style preferences. Skip American spellings, the comma before "and", lower-case am/pm and mixed spellings of common temple words (Puja and Pooja, Saraswati and Saraswathi and the like); those are checked separately."""
+LANGUAGE_SYSTEM = f"""You are the proofreader of the reference book "Temples of Kerala - Unique Features". You read one temple entry and report its language errors. Only the language is your job: the content, its order and missing information are checked by someone else.
+
+The entry arrives as numbered paragraphs, extracted from a two-column PDF or a Word file; a paragraph may continue the one before it.
+
+Go through the entry one sentence at a time, from the first to the last, and check each sentence for:
+1. spelling: misspelt English words, and the same name spelt two different ways in the entry;
+2. commas: missing (such as after an introductory phrase, around a clause that adds information, or between the items of a list), extra (such as between a subject and its verb) or misplaced;
+3. full stops: missing, extra or misplaced;
+4. spacing: two words run together, no space after a comma or full stop, a space before one;
+5. grammar: subject and verb agreement, tense, articles, prepositions, a wrong or missing word, a sentence that does not hold together;
+6. other punctuation, and terminology.
+
+British English. Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; the name (such as "Lord Hanuman" or "Sugriva") instead of "monkey king" or "monkey god"; "sub deity" instead of "subsidiary deity" ("sub-deity" is also fine). Do not use the term "slave".
+
+{LANGUAGE_RULES}
+
+Report each error once, at most 40. Quote the exact words of the entry (a few words around the error), and give the same words corrected, changing only the error. type is spelling, comma, full stop, spacing, punctuation, grammar or terminology. Return an empty list when the entry has no errors."""
+# Groq's free plan has no room for two requests, so there one request does both jobs.
+GROQ_SYSTEM = f"""{AI_SYSTEM}
+
+- language_issues: read every sentence and report spelling, comma, full stop and spacing errors first, then grammar and terminology. At most 25. Quote the exact words (a few words around the error) and give the corrected words. {LANGUAGE_RULES}"""
 
 STR_LIST = {"type": "array", "items": {"type": "string"}}
 AI_SCHEMA = {
@@ -357,6 +379,15 @@ AI_SCHEMA = {
                            "quote": {"type": "string"},
                            "problem": {"type": "string"}},
             "required": ["category", "quote", "problem"], "additionalProperties": False}},
+    },
+    "required": ["labels", "missing_sections", "misplaced", "introduction", "architecture_issues",
+                 "festival_issues", "offerings_count", "offerings_issues", "timings_missing",
+                 "timings_order_issues", "content_issues"],
+    "additionalProperties": False,
+}
+LANGUAGE_SCHEMA = {
+    "type": "object",
+    "properties": {
         "language_issues": {"type": "array", "items": {
             "type": "object",
             "properties": {"type": {"type": "string", "enum": [
@@ -366,34 +397,45 @@ AI_SCHEMA = {
                            "reason": {"type": "string"}},
             "required": ["type", "quote", "correction", "reason"], "additionalProperties": False}},
     },
-    "required": ["labels", "missing_sections", "misplaced", "introduction", "architecture_issues",
-                 "festival_issues", "offerings_count", "offerings_issues", "timings_missing",
-                 "timings_order_issues", "content_issues", "language_issues"],
+    "required": ["language_issues"],
     "additionalProperties": False,
 }
+GROQ_SCHEMA = dict(AI_SCHEMA, properties={**AI_SCHEMA["properties"], **LANGUAGE_SCHEMA["properties"]},
+                   required=AI_SCHEMA["required"] + ["language_issues"])
 CLAUDE_TOOL = {"name": "report_review", "description": "Submit the checklist review of this temple entry.",
                "input_schema": AI_SCHEMA, "strict": True}
-CLAUDE_TOOL_NOTE = "\n\nSubmit the review by calling the report_review tool once. Do not write it as text."
+# Kept out of AI_SYSTEM: the second check reads that too, and would then remove every language finding.
+CLAUDE_TOOL_NOTE = ("\n\nNever report spelling, punctuation, grammar or terminology, or the number of sentences in the "
+                    "introduction: those are checked separately."
+                    "\n\nSubmit the review by calling the report_review tool once. Do not write it as text.")
+LANGUAGE_EFFORT = "high"
+LANGUAGE_TOOL = {"name": "report_language", "description": "Submit the language errors found in this temple entry.",
+                 "input_schema": LANGUAGE_SCHEMA, "strict": True}
+LANGUAGE_TOOL_NOTE = "\n\nSubmit the errors by calling the report_language tool once. Do not write them as text."
 
 # Second check: a separate Claude call reads the entry again and removes findings that are wrong.
 VERIFY = True                       # False = report the first review as it is
 VERIFY_EFFORT = "medium"            # the second check needs less thinking than the review
 VERIFY_SYSTEM = f"""You are the senior editor of the reference book "Temples of Kerala - Unique Features". Another editor has checked one temple entry and listed findings. Your job is to remove the findings that are wrong, so the data-entry team only sees real problems.
 
-The other editor worked from these instructions:
+The other editor worked from these instructions, the first for the content and the second for the language:
 
 <instructions>
 {AI_SYSTEM}
 </instructions>
 
+<language_instructions>
+{LANGUAGE_SYSTEM}
+</language_instructions>
+
 Read the entry and then every numbered finding. Reject a finding when:
 - it misreads the entry: the words it quotes are not there, or the entry already does what the finding asks for;
-- the instructions do not ask for it, or it goes against them (for example asking for a month for an observance that comes round every month, or asking for the main deity to come after the sub deities);
+- neither set of instructions asks for it, or it goes against the set it belongs to (for example asking for a month for an observance that comes round every month, or asking for the main deity to come after the sub deities);
 - it is a style preference rather than a clear error, or it suggests a comma before "and";
 - it says a claim is unverified, unsourced or lacks evidence (that is not checked);
 - it repeats another finding: keep the clearest one and reject the repeats.
 
-Keep every finding that is a real problem under the instructions. When unsure, keep it. Return only the rejected findings, each with its number and a short reason."""
+Keep every finding that is a real problem under the instructions, even when its wording breaks a rule (such as naming a Malayalam month). When unsure, keep it. Return only the rejected findings, each with its number and a short reason."""
 VERIFY_TOOL = {"name": "report_rejections", "description": "Submit the findings that are wrong.", "strict": True,
                "input_schema": {"type": "object", "properties": {"rejected": {"type": "array", "items": {
                    "type": "object", "properties": {"id": {"type": "integer"}, "reason": {"type": "string"}},
@@ -461,6 +503,12 @@ def color_ok(c, ref):
 def short(t, n=60):
     t = " ".join(t.split())
     return t if len(t) <= n else t[: n - 3] + "..."
+
+
+def plain(t):
+    """Text for comparing a quote with the entry: one kind of quote mark, dash and space, lower case."""
+    t = re.sub(r"[‘’]", "'", re.sub(r"[“”]", '"', re.sub(r"[‐‑–—]", "-", t)))
+    return " ".join(t.lower().split()).strip(" .")
 
 
 def page_list(pages):
@@ -661,7 +709,7 @@ def build_paragraphs(pages_blocks):
     pars = []
     for pno, blocks in pages_blocks:
         for b in sorted(blocks, key=lambda b: (round(b["bbox"][1]), b["bbox"][0])):
-            t = " ".join(b["text"].split())
+            t = " ".join(re.sub(r"(?<=\w)-\s*\n\s*(?=\w)", "-", b["text"]).split())   # "foot-" + "tall": one word
             area = (pno, pymupdf.Rect(b["bbox"]))
             if pars and not re.search(r"[.!?:)\"'”’]$", pars[-1]["text"]):
                 pars[-1]["text"] += " " + t
@@ -803,7 +851,8 @@ class AIChecker:
 
     def submit(self, title, pars):
         raw = json.dumps([self.provider, self.model, CLAUDE_EFFORT if self.provider == "claude" else GROQ_EFFORT,
-                          AI_PROMPT_VERSION, AI_SYSTEM, CLAUDE_TOOL, title, [p["text"] for p in pars]])
+                          AI_PROMPT_VERSION, AI_SYSTEM, CLAUDE_TOOL_NOTE, CLAUDE_TOOL, LANGUAGE_SYSTEM, LANGUAGE_TOOL, LANGUAGE_EFFORT,
+                          title, [p["text"] for p in pars]])
         k = hashlib.sha256(raw.encode("utf-8")).hexdigest()
         kv = hashlib.sha256(json.dumps([k, self.models["claude"], VERIFY_EFFORT, VERIFY_SYSTEM, VERIFY_TOOL])
                             .encode("utf-8")).hexdigest() if self.verifies else None
@@ -816,18 +865,44 @@ class AIChecker:
         return VERIFY and "claude" in self.chain
 
     def _review(self, k, kv, title, pars):
-        """The review, then (if on) the second check. Each is cached on its own, so a failed second
-        check is retried next run without paying for the review again."""
+        """The content review and the proofreading side by side, then (if on) the second check of both.
+        Each is cached on its own, so one that failed is retried next run without paying for the others."""
         user = f"Temple: {title}\n\n" + "\n\n".join(f"[{i + 1}] {p['text']}" for i, p in enumerate(pars))
-        data, err = (self.cache[k], None) if k in self.cache else self._ask(k, user)
-        if data is None or not kv:
+        with ThreadPoolExecutor(max_workers=1) as side:
+            language = side.submit(self._language, k + ":language", user)
+            data, err = (self.cache[k], None) if k in self.cache else self._ask(k, user)
+            found, lerr = language.result()
+        if data is None:
             return data, err
+        if found is not None:
+            data = dict(data, language_issues=found)
+        elif "language_issues" not in data:           # Groq's review already includes the language
+            return dict(data, language_issues=[], _language_error=lerr), None
+        entry = plain(" ".join(p["text"] for p in pars))
+        real = [l for l in data["language_issues"] if plain(l["quote"]) in entry]
+        data = dict(data, language_issues=real)       # an error quoted from words that are not there is not real
+        if not kv:
+            return data, None
         verified, verr = self._verify(user, data)
         if verified is None:
             return dict(data, _verify={"error": verr}), None
         with self._lock:
             self.cache[kv] = verified
         return verified, None
+
+    def _language(self, kl, user):
+        """The proofreading request (Claude only): a list of language errors, or None and the reason."""
+        if kl in self.cache:
+            return self.cache[kl], None
+        until, why = self.skip.get("claude", (0, "")) if "claude" in self.chain else (float("inf"), "no Claude key")
+        if time.time() < until:
+            return None, why
+        res, err = self._claude(user, LANGUAGE_SYSTEM + LANGUAGE_TOOL_NOTE, LANGUAGE_TOOL, LANGUAGE_EFFORT, main=False)
+        if res is None:
+            return None, err
+        with self._lock:
+            self.cache[kl] = res.get("language_issues", [])
+        return self.cache[kl], None
 
     def _verify(self, user, data):
         """Ask Claude which findings are wrong and return the review without them."""
@@ -975,7 +1050,7 @@ class AIChecker:
     def _groq(self, user):
         import urllib.error
         import urllib.request
-        est_in = int(len(AI_SYSTEM + user + json.dumps(AI_SCHEMA)) / 4.2)   # rough token count
+        est_in = int(len(GROQ_SYSTEM + user + json.dumps(GROQ_SCHEMA)) / 4.2)   # rough token count
         if est_in + GROQ_MIN_OUTPUT > GROQ_TPM:
             return None, f"entry too long for the plan's {GROQ_TPM} tokens/minute (about {est_in} tokens of text)"
         body = {
@@ -983,9 +1058,9 @@ class AIChecker:
             "reasoning_effort": GROQ_EFFORT,
             "max_completion_tokens": GROQ_MAX_OUTPUT,
             "temperature": 0.2,
-            "messages": [{"role": "system", "content": AI_SYSTEM}, {"role": "user", "content": user}],
+            "messages": [{"role": "system", "content": GROQ_SYSTEM}, {"role": "user", "content": user}],
             "response_format": {"type": "json_schema",
-                                "json_schema": {"name": "temple_review", "strict": True, "schema": AI_SCHEMA}},
+                                "json_schema": {"name": "temple_review", "strict": True, "schema": GROQ_SCHEMA}},
         }
         for attempt in range(6):
             req = urllib.request.Request(GROQ_URL, data=json.dumps(body).encode("utf-8"), method="POST", headers={
@@ -1106,6 +1181,8 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
                     anchor=par_anchor(pars, hit, title_anchor))
 
     rep.add("INFO", f"Structure ({AI_LABEL}): " + " > ".join(sequence(pars)))
+    if "_language_error" in data:
+        rep.add("WARN", f"AI proofreading not done ({data['_language_error']}): check spelling, commas and full stops by hand")
     check = data.get("_verify")
     if check and "error" in check:
         rep.add("INFO", f"Second check not done ({check['error']}): findings below are unchecked")
@@ -1134,6 +1211,7 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
     for issue in data["architecture_issues"]:
         rep.add("WARN", f"Architecture: {issue}", anchor=at("Architecture"))
     for issue in data["festival_issues"]:
+        issue = re.sub(r"\s*\([^()]*\bMalayalam\b[^()]*\)", "", issue)     # drop the remark, keep the finding
         if MALAYALAM_MONTH_RE.search(issue):
             continue
         rep.add("WARN", f"Festivals: {issue}", anchor=at("Festivals"))
