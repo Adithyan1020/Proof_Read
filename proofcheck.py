@@ -6,7 +6,8 @@ Checks the CONTENT of a laid-out PDF (same template as 306-315.pdf / 326-340.pdf
 379-390.pdf). Font sizes, spacing and margins are not checked.
 
 Errors: spelling mistakes; missing, extra or misplaced full stops and commas; spacing; and
-words the book must not use (slave, demon, serpent god, monkey king, visitor).
+words the book must not use (slave, demon, serpent god, monkey king, visitor); the state
+named after the district ('Kottayam district, Kerala').
 Everything else (grammar, missing content, order, layout) is a warning.
 
 Always checked (no API needed)
@@ -21,7 +22,7 @@ Always checked (no API needed)
     government and local buses; parking; accommodation; dining; special
     instructions; contact details; map link. Distances from nearby towns are optional.
   * at least 7 photographs per temple
-  * district and state: not named anywhere in the text (the line under the title gives the district)
+  * state: not named after the district ('Kottayam district, Kerala'); other uses of 'Kerala' are fine
   * Festivals: 2 or 3 paragraphs, not more
   * language rules: British spelling, no comma before 'and', 'Asura' not
     'demon', 'Naga Devatha' not 'serpent gods', never 'monkey king', 'devotees' not 'visitors', 'Lord Hanuman / Hanuman Swamy',
@@ -124,16 +125,13 @@ MAPS_URL_RE = re.compile(r"https?://(maps\.app\.goo\.gl|goo\.gl/maps|www\.google
 SUBTITLE_RE = re.compile(r"^[A-Z][\w'\- ]*(, [A-Z][\w'\- ]*)*, Dist\. [A-Z][a-z]+\.?$")
 SUBTITLE_ENDS_WITH_PERIOD = True
 FOOTER_FORMAT = "Kerala {first} to {last}"
-# The district and state are not named in the text. 'Kerala' describing something else
-# ('Kerala style', 'architecture of Kerala') or in a name ('Kerala Varma') is fine.
+# 'Kottayam district, Kerala' is an error; 'Kerala' on its own ('temples in Kerala') is fine.
+# The district alone is fine everywhere.
 DISTRICTS = ("Thiruvananthapuram|Kollam|Pathanamthitta|Alappuzha|Kottayam|Idukki|Ernakulam|Thrissur|Palakkad|"
              "Malappuram|Kozhikode|Wayanad|Kannur|Kasaragod|Kasargod")
 DISTRICT_STATE_RE = re.compile(
-    rf"\b(?:{DISTRICTS})\s+[Dd]istrict\b(?!\s+[A-Z])|\b[Dd]istrict of (?:{DISTRICTS})\b|\bDist\.? (?:{DISTRICTS})\b|"
-    r"\b[Ss]tate of Kerala\b|\bKerala [Ss]tate\b(?!\s+[A-Z])|"
-    r"(?:\b[\w'’]+,?\s+){0,2}(?<!style of )(?<!styles of )(?<!architecture of )(?<!tradition of )(?<!traditions of )"
-    r"\bKerala\b(?=\s*(?:[.,;:)]|$)|['’]s\b(?! (?:traditional|architect|style))|"
-    r"\s+(?:and|or|is|was|are|were|has|have|with|that|which|who|where|for|to|from|in|on|at|by|as|during|dedicated|known)\b)")
+    rf"\b(?:(?:{DISTRICTS})(?:\s+[Dd]istrict)?|[Dd]istrict of (?:{DISTRICTS}))"
+    r"(?:\s*,\s*(?:in\s+)?|\s+(?:in|of)\s+)(?:the\s+)?(?:[Ss]tate\s+of\s+)?Kerala\b(?!\s+(?:[Ss]tate\s+)?[A-Z])(?!\s+(?:style|architect|temple|tradition))")
 SMALL_WORDS = {"of", "and", "the", "at", "in", "on", "a", "an"}
 
 ENGLISH_MONTHS = r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\b"
@@ -306,7 +304,7 @@ CHECKLIST
 
 Order of content: Introduction, History, Legend, Architecture, Festivals, Offerings, Timings.
 
-Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance. The district and state are not required: the place name alone gives the location.
+Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance. The district may be given but is not required; the state should not follow it (checked separately: never report it).
 
 History: when the temple was built, who built it, any historical importance, any important renovations, and who administers it now. Only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales.
 
@@ -1145,10 +1143,10 @@ def para_numbers(numbers, n):
 
 
 def district_state(rep, pars):
-    """The district and state are not named in any section, the Introduction included."""
+    """The state is not named after the district."""
     for p in pars:
         for q in dict.fromkeys(m.group(0) for m in DISTRICT_STATE_RE.finditer(p["text"])):
-            rep.add("WARN", f"District / state: \"{short(q, 70)}\" - do not mention the district or state",
+            rep.add("ERROR", f"State: \"{short(q, 70)}\" - do not mention the state after the district",
                     quote=q, pages=sorted({a[0] for a in p["areas"]}), anchor=p["areas"][0])
 
 
