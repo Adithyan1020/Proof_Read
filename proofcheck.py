@@ -6,7 +6,7 @@ Checks the CONTENT of a laid-out PDF (same template as 306-315.pdf / 326-340.pdf
 379-390.pdf). Font sizes, spacing and margins are not checked.
 
 Errors: spelling mistakes; missing, extra or misplaced full stops and commas; spacing; and
-words the book must not use (slave, demon, serpent god, monkey king).
+words the book must not use (slave, demon, serpent god, monkey king, visitor).
 Everything else (grammar, missing content, order, layout) is a warning.
 
 Always checked (no API needed)
@@ -21,10 +21,10 @@ Always checked (no API needed)
     government and local buses; parking; accommodation; dining; special
     instructions; contact details; map link. Distances from nearby towns are optional.
   * at least 7 photographs per temple
-  * district and state: named in the Introduction only, not again in later sections
+  * district and state: not named anywhere in the text (the line under the title gives the district)
   * Festivals: 2 or 3 paragraphs, not more
   * language rules: British spelling, no comma before 'and', 'Asura' not
-    'demon', 'Naga Devatha' not 'serpent gods', never 'monkey king', 'Lord Hanuman / Hanuman Swamy',
+    'demon', 'Naga Devatha' not 'serpent gods', never 'monkey king', 'devotees' not 'visitors', 'Lord Hanuman / Hanuman Swamy',
     'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
     name spellings
 
@@ -124,13 +124,16 @@ MAPS_URL_RE = re.compile(r"https?://(maps\.app\.goo\.gl|goo\.gl/maps|www\.google
 SUBTITLE_RE = re.compile(r"^[A-Z][\w'\- ]*(, [A-Z][\w'\- ]*)*, Dist\. [A-Z][a-z]+\.?$")
 SUBTITLE_ENDS_WITH_PERIOD = True
 FOOTER_FORMAT = "Kerala {first} to {last}"
-# The district and state belong in the Introduction only.
+# The district and state are not named in the text. 'Kerala' describing something else
+# ('Kerala style', 'architecture of Kerala') or in a name ('Kerala Varma') is fine.
 DISTRICTS = ("Thiruvananthapuram|Kollam|Pathanamthitta|Alappuzha|Kottayam|Idukki|Ernakulam|Thrissur|Palakkad|"
              "Malappuram|Kozhikode|Wayanad|Kannur|Kasaragod|Kasargod")
 DISTRICT_STATE_RE = re.compile(
     rf"\b(?:{DISTRICTS})\s+[Dd]istrict\b(?!\s+[A-Z])|\b[Dd]istrict of (?:{DISTRICTS})\b|\bDist\.? (?:{DISTRICTS})\b|"
-    r"\b[Ss]tate of Kerala\b|\bKerala [Ss]tate\b(?!\s+[A-Z])|\w+, Kerala\b(?=\s*[.,;)]|\s*$)|"
-    r"\b(?:located|situated) (?:in|at|near)\b[^.]{0,60}\bin Kerala\b")
+    r"\b[Ss]tate of Kerala\b|\bKerala [Ss]tate\b(?!\s+[A-Z])|"
+    r"(?:\b[\w'’]+,?\s+){0,2}(?<!style of )(?<!styles of )(?<!architecture of )(?<!tradition of )(?<!traditions of )"
+    r"\bKerala\b(?=\s*(?:[.,;:)]|$)|['’]s\b(?! (?:traditional|architect|style))|"
+    r"\s+(?:and|or|is|was|are|were|has|have|with|that|which|who|where|for|to|from|in|on|at|by|as|during|dedicated|known)\b)")
 SMALL_WORDS = {"of", "and", "the", "at", "in", "on", "a", "an"}
 
 ENGLISH_MONTHS = r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\b"
@@ -303,13 +306,13 @@ CHECKLIST
 
 Order of content: Introduction, History, Legend, Architecture, Festivals, Offerings, Timings.
 
-Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance. The district or state is not required.
+Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance. The district and state are not required: the place name alone gives the location.
 
 History: when the temple was built, who built it, any historical importance, any important renovations, and who administers it now. Only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales.
 
 Legend: the important legend or legends of the temple.
 
-Architecture: three parts, each in this order. First, what a visitor sees from the road up to the Sreekovil: {"; ".join(ARCHITECTURE_PARTS[0])}. Second, the Sreekovil itself: {"; ".join(ARCHITECTURE_PARTS[1])}. Third, the sub deities: {"; ".join(ARCHITECTURE_PARTS[2])}. Each part is one paragraph, but a part that the page layout splits over two is fine. The main deity and the sub deities belong at the end of the architecture section, the main deity first and the sub deities after it: a main deity described before the sub deities is correct, never report it. A deity the entry presents as being as important as the main deity, or as the reason the temple is famous (such as Goddess Saraswati at a Dakshina Mookambika temple), is not a sub deity: her shrine may be described beside or right after the main deity, and must not be reported as a sub deity out of place. Items that do not exist at a temple may be absent.
+Architecture: three parts, each in this order. First, what a devotee sees from the road up to the Sreekovil: {"; ".join(ARCHITECTURE_PARTS[0])}. Second, the Sreekovil itself: {"; ".join(ARCHITECTURE_PARTS[1])}. Third, the sub deities: {"; ".join(ARCHITECTURE_PARTS[2])}. Each part is one paragraph, but a part that the page layout splits over two is fine. The main deity and the sub deities belong at the end of the architecture section, the main deity first and the sub deities after it: a main deity described before the sub deities is correct, never report it. A deity the entry presents as being as important as the main deity, or as the reason the temple is famous (such as Goddess Saraswati at a Dakshina Mookambika temple), is not a sub deity: her shrine may be described beside or right after the main deity, and must not be reported as a sub deity out of place. Items that do not exist at a temple may be absent.
 
 Festivals: the important festivals and auspicious days, each yearly festival with the English month, a short description of each, and the religious or traditional significance of important days, in 2 or 3 paragraphs.
 
@@ -317,7 +320,7 @@ Offerings: at least 3 main offerings. One line about each is enough, and an offe
 
 Timings, in this order: {"; ".join(TIMING_ORDER)}. Each pooja comes before the closing time that follows it.
 
-General: British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; the name (such as "Lord Hanuman" or "Sugriva") instead of "monkey king" or "monkey god"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity" ("sub-deity" with a hyphen is also fine: never report it). Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
+General: British English grammar, spelling and punctuation; no comma immediately before "and". Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; the name (such as "Lord Hanuman" or "Sugriva") instead of "monkey king" or "monkey god"; "Lord Hanuman", "Hanuman Swamy" or "Anjaneya" instead of a bare "Hanuman"; "sub deity" instead of "subsidiary deity" ("sub-deity" with a hyphen is also fine: never report it). Use "devotees" instead of "visitors". Do not use the term "slave" (or "slavery", "enslaved"): rephrase it.
 
 HOW TO REPORT
 
@@ -349,7 +352,7 @@ Go through the entry one sentence at a time, from the first to the last, and che
 5. grammar: subject and verb agreement, tense, articles, prepositions, a wrong or missing word, a sentence that does not hold together;
 6. other punctuation, and terminology.
 
-British English. Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; the name (such as "Lord Hanuman" or "Sugriva") instead of "monkey king" or "monkey god"; "sub deity" instead of "subsidiary deity" ("sub-deity" is also fine). Do not use the term "slave".
+British English. Use "Asura" instead of "demon"; "Naga Devatha" instead of "serpent gods"; the name (such as "Lord Hanuman" or "Sugriva") instead of "monkey king" or "monkey god"; "sub deity" instead of "subsidiary deity" ("sub-deity" is also fine). Use "devotees" instead of "visitors". Do not use the term "slave".
 
 {LANGUAGE_RULES}
 
@@ -1142,12 +1145,10 @@ def para_numbers(numbers, n):
 
 
 def district_state(rep, pars):
-    """The district and state are named in the Introduction only."""
+    """The district and state are not named in any section, the Introduction included."""
     for p in pars:
-        if p["section"] == "Introduction":
-            continue
         for q in dict.fromkeys(m.group(0) for m in DISTRICT_STATE_RE.finditer(p["text"])):
-            rep.add("WARN", f"District / state: \"{short(q, 70)}\" - name these in the Introduction only",
+            rep.add("WARN", f"District / state: \"{short(q, 70)}\" - do not mention the district or state",
                     quote=q, pages=sorted({a[0] for a in p["areas"]}), anchor=p["areas"][0])
 
 
@@ -1293,6 +1294,7 @@ BANNED_WORDS = [
     (r"\b(?:serpent|snake)[- ](?:gods?|goddess(?:es)?|deit\w+)\b", "use 'Naga Devatha' instead of"),
     (r"\bmonkey[- ](?:kings?|gods?|deit\w+)\b", "use the name (such as 'Lord Hanuman' or 'Sugriva') instead of"),
     (r"\b(?:en)?slav(?:e|es|ed|ery|ing|ish)\b", "rephrase the sentence without the term"),
+    (r"\bvisitors?\b", "use 'devotee' / 'devotees' instead of"),
 ]
 
 
