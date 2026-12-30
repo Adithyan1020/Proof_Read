@@ -21,6 +21,8 @@ Always checked (no API needed)
     government and local buses; parking; accommodation; dining; special
     instructions; contact details; map link. Distances from nearby towns are optional.
   * at least 7 photographs per temple
+  * district and state: named in the Introduction only, not again in later sections
+  * Festivals: 2 or 3 paragraphs, not more
   * language rules: British spelling, no comma before 'and', 'Asura' not
     'demon', 'Naga Devatha' not 'serpent gods', never 'monkey king', 'Lord Hanuman / Hanuman Swamy',
     'sub deity' not 'subsidiary deity', never the term 'slave', 'am/pm', repeated words,
@@ -30,16 +32,17 @@ With --ai (an AI model reads every temple: Claude Haiku 5.5 via aicredits.in, Gr
   * order: Introduction > History > Legend > Architecture > Festivals >
     Offerings > Timings > Key highlights, and missing sections
   * Introduction: 4-5+ sentences, location, main deity, significance
-  * History: dates or periods, no legend mixed in
+  * History: when it was built, who built it, who administers it now (and any historical
+    importance and renovations); dates or periods, no legend mixed in
   * Legend: given
-  * Architecture: entrance > pathway > flagpost > mandapas > Nalambalam >
-    path to Sreekovil > Sreekovil > art > main deity > sub deities
+  * Architecture, in three parts: from the road up to the Sreekovil (entrance > pathway >
+    flagpost > mandapas > Nalambalam > path to Sreekovil); the Sreekovil itself (shape >
+    art > main deity); the sub deities
   * Festivals: English month, a short description of each
-  * Offerings: at least 3 main offerings, each described
+  * Offerings: at least 3 main offerings; one line on each is enough, or none
   * Timings: the 8 items in order (opening ... closing pooja, then closing time)
   * grammar, punctuation, British English, contradictions between paragraphs
-  Long content is never flagged: more paragraphs, sentences, festivals or offerings than
-  the checklist suggests is fine. Only missing or too-short content is reported.
+  Long content is not flagged, except a Festivals section of more than 3 paragraphs.
   Without --ai the section order is only a keyword guess.
 
 Usage:
@@ -89,14 +92,19 @@ SECTIONS = ["Introduction", "History", "Legend", "Architecture",
 BODY_SECTIONS = SECTIONS[:7]               # Key highlights is found from the layout
 
 INTRO_MIN_SENTENCES = 4
-OFFERINGS_MIN = 3                   # long content is never flagged: these are minimums only
+OFFERINGS_MIN = 3
+FESTIVALS_MAX_PARAGRAPHS = 3        # the only upper limit: other long content is never flagged
 MIN_PHOTOS = 7
 
-ARCHITECTURE_ORDER = ["Entrance", "Pathway to the temple", "Flagpost / Dwajasthambam",
-                      "Mandapas and other structures", "Nalambalam",
-                      "Pathway to the Sreekovil", "Sreekovil shape and speciality",
-                      "Murals, carvings, sculptures", "Main deity and idol",
-                      "Sub deities and their locations"]
+# One paragraph each: the walk in from the road, the Sreekovil itself, the sub deities.
+ARCHITECTURE_PARTS = [
+    ["Entrance as seen from the road", "Pathway to the temple", "Flagpost / Dwajasthambam",
+     "Mandapas and other structures", "Nalambalam", "Pathway to the Sreekovil"],
+    ["Sreekovil shape and speciality", "Murals, carvings, sculptures", "Main deity and idol"],
+    ["Sub deities and their locations"]]
+HISTORY_ITEMS = ["when it was built", "who built it", "historical importance", "important renovations",
+                 "who administers the temple now"]
+HISTORY_OPTIONAL = {"historical importance", "important renovations"}   # not every temple has these
 TIMING_ORDER = ["Morning opening time", "Opening pooja", "Noon pooja", "Noon closing time",
                 "Evening reopening time", "Evening pooja", "Closing pooja", "Evening closing time"]
 
@@ -116,6 +124,13 @@ MAPS_URL_RE = re.compile(r"https?://(maps\.app\.goo\.gl|goo\.gl/maps|www\.google
 SUBTITLE_RE = re.compile(r"^[A-Z][\w'\- ]*(, [A-Z][\w'\- ]*)*, Dist\. [A-Z][a-z]+\.?$")
 SUBTITLE_ENDS_WITH_PERIOD = True
 FOOTER_FORMAT = "Kerala {first} to {last}"
+# The district and state belong in the Introduction only.
+DISTRICTS = ("Thiruvananthapuram|Kollam|Pathanamthitta|Alappuzha|Kottayam|Idukki|Ernakulam|Thrissur|Palakkad|"
+             "Malappuram|Kozhikode|Wayanad|Kannur|Kasaragod|Kasargod")
+DISTRICT_STATE_RE = re.compile(
+    rf"\b(?:{DISTRICTS})\s+[Dd]istrict\b(?!\s+[A-Z])|\b[Dd]istrict of (?:{DISTRICTS})\b|\bDist\.? (?:{DISTRICTS})\b|"
+    r"\b[Ss]tate of Kerala\b|\bKerala [Ss]tate\b(?!\s+[A-Z])|\w+, Kerala\b(?=\s*[.,;)]|\s*$)|"
+    r"\b(?:located|situated) (?:in|at|near)\b[^.]{0,60}\bin Kerala\b")
 SMALL_WORDS = {"of", "and", "the", "at", "in", "on", "a", "an"}
 
 ENGLISH_MONTHS = r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\b"
@@ -278,7 +293,7 @@ GROQ_EFFORT = "low"                 # low keeps each request inside the free tie
 GROQ_TPM = 8000                     # tokens per minute on the Groq plan (free tier: 8000)
 GROQ_MAX_OUTPUT = 6000              # reply allowance; made smaller automatically if Groq refuses the request
 GROQ_MIN_OUTPUT = 1800              # below this the review cannot fit, so the request is not sent
-AI_PROMPT_VERSION = "7"             # cached results are redone when this, the prompt or the tool changes
+AI_PROMPT_VERSION = "8"             # cached results are redone when this, the prompt or the tool changes
 
 AI_SYSTEM = f"""You are the editor of the reference book "Temples of Kerala - Unique Features". You check one temple entry against the house checklist below and report what an editor must fix.
 
@@ -288,17 +303,17 @@ CHECKLIST
 
 Order of content: Introduction, History, Legend, Architecture, Festivals, Offerings, Timings.
 
-Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance.
+Introduction: at least 4-5 sentences; a brief introduction to the temple, its location, main deity and significance. The district or state is not required.
 
-History: only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales.
+History: when the temple was built, who built it, any historical importance, any important renovations, and who administers it now. Only recorded, documented history, with years, dates, periods or documented events wherever possible. History must not be mixed with legends, myths or folktales.
 
 Legend: the important legend or legends of the temple.
 
-Architecture: describe in this order: {"; ".join(ARCHITECTURE_ORDER)}. The main deity and the sub deities belong at the end of the architecture section, the main deity first and the sub deities after it: a main deity described before the sub deities is correct, never report it. A deity the entry presents as being as important as the main deity, or as the reason the temple is famous (such as Goddess Saraswati at a Dakshina Mookambika temple), is not a sub deity: her shrine may be described beside or right after the main deity, and must not be reported as a sub deity out of place. Items that do not exist at a temple may be absent.
+Architecture: three parts, each in this order. First, what a visitor sees from the road up to the Sreekovil: {"; ".join(ARCHITECTURE_PARTS[0])}. Second, the Sreekovil itself: {"; ".join(ARCHITECTURE_PARTS[1])}. Third, the sub deities: {"; ".join(ARCHITECTURE_PARTS[2])}. Each part is one paragraph, but a part that the page layout splits over two is fine. The main deity and the sub deities belong at the end of the architecture section, the main deity first and the sub deities after it: a main deity described before the sub deities is correct, never report it. A deity the entry presents as being as important as the main deity, or as the reason the temple is famous (such as Goddess Saraswati at a Dakshina Mookambika temple), is not a sub deity: her shrine may be described beside or right after the main deity, and must not be reported as a sub deity out of place. Items that do not exist at a temple may be absent.
 
-Festivals: the important festivals and auspicious days, each yearly festival with the English month, a short description of each, and the religious or traditional significance of important days.
+Festivals: the important festivals and auspicious days, each yearly festival with the English month, a short description of each, and the religious or traditional significance of important days, in 2 or 3 paragraphs.
 
-Offerings: at least 3 main offerings, each with a short description. Other offerings may be listed by name only.
+Offerings: at least 3 main offerings. One line about each is enough, and an offering given by name only is also fine: never report a missing description.
 
 Timings, in this order: {"; ".join(TIMING_ORDER)}. Each pooja comes before the closing time that follows it.
 
@@ -310,12 +325,13 @@ HOW TO REPORT
 - missing_sections: sections with no content anywhere. Legend is missing only if no legend or traditional belief is given at all.
 - misplaced: content that sits in the wrong place in the section order, with paragraph numbers, the section it belongs to, and where it should go. A brief cross-reference is not misplaced.
 - introduction: whether the introduction gives the location, the main deity and the significance.
-- architecture_issues: items described out of the required order, or main deity / sub deities placed outside the end of the architecture section.
+- history_missing: which of these the history section does not give. A period, a tradition about the builder, or a statement that the date or builder is not known counts as given.
+- architecture_issues: items described out of the required order, the three parts themselves out of order (such as the Sreekovil paragraph coming before the paragraph on the way in from the road: always report this), parts mixed in one paragraph (such as sub deities in the Sreekovil paragraph), or main deity / sub deities placed outside the end of the architecture section.
 - festival_issues: yearly festivals without an English month, or festivals without a short description. Never mention Malayalam months in a finding, missing or present: the readers come from other states and do not use them. Say only that the festival has no English month. Observances that come round every month or week (Ekadashi, Thiruvonam, Ayilyam, Moolam and other star days, Sankranthi, Fridays and other weekdays) have no month: never ask for one.
-- offerings_count: how many distinct main offerings are described. offerings_issues: main offerings lacking a description (other offerings named in a list need none).
+- offerings_count: how many distinct main offerings are given, by name or with a description.
 - timings_missing: required timing items not given. timings_order_issues: items given out of order.
 - content_issues: history mixed with legend; statements in the entry that contradict each other. Never report a claim for being unverified, unsourced or stated as fact without evidence: that is not checked. Quote the exact words.
-LENGTH IS NEVER A PROBLEM: never report a section, paragraph, sentence or description for being long, detailed or not concise, or for having more paragraphs, sentences, festivals or offerings than the checklist suggests. Report only content that is missing or too short.
+LENGTH IS NEVER A PROBLEM: never report a section, paragraph, sentence or description for being long, detailed or not concise, or for having more paragraphs, sentences, festivals or offerings than the checklist suggests (the number of festival paragraphs is counted separately). Report only content that is missing or too short.
 
 Report only real problems. Return empty lists when a part is fine."""
 
@@ -366,10 +382,10 @@ AI_SCHEMA = {
                            "gives_significance": {"type": "boolean"}},
             "required": ["gives_location", "gives_main_deity", "gives_significance"],
             "additionalProperties": False},
+        "history_missing": {"type": "array", "items": {"type": "string", "enum": HISTORY_ITEMS}},
         "architecture_issues": STR_LIST,
         "festival_issues": STR_LIST,
         "offerings_count": {"type": "integer"},
-        "offerings_issues": STR_LIST,
         "timings_missing": {"type": "array", "items": {"type": "string", "enum": TIMING_ORDER}},
         "timings_order_issues": STR_LIST,
         "content_issues": {"type": "array", "items": {
@@ -380,8 +396,8 @@ AI_SCHEMA = {
                            "problem": {"type": "string"}},
             "required": ["category", "quote", "problem"], "additionalProperties": False}},
     },
-    "required": ["labels", "missing_sections", "misplaced", "introduction", "architecture_issues",
-                 "festival_issues", "offerings_count", "offerings_issues", "timings_missing",
+    "required": ["labels", "missing_sections", "misplaced", "introduction", "history_missing",
+                 "architecture_issues", "festival_issues", "offerings_count", "timings_missing",
                  "timings_order_issues", "content_issues"],
     "additionalProperties": False,
 }
@@ -442,7 +458,7 @@ VERIFY_TOOL = {"name": "report_rejections", "description": "Submit the findings 
                    "required": ["id", "reason"], "additionalProperties": False}}},
                    "required": ["rejected"], "additionalProperties": False}}
 VERIFY_TOOL_NOTE = "\n\nSubmit your decision by calling the report_rejections tool once. Do not write it as text."
-VERIFIED_LISTS = ["misplaced", "architecture_issues", "festival_issues", "offerings_issues",
+VERIFIED_LISTS = ["misplaced", "history_missing", "architecture_issues", "festival_issues",
                   "timings_order_issues", "content_issues", "language_issues"]
 
 # Keyword weights for the guess used without --ai (lower-case regexes)
@@ -779,6 +795,7 @@ def keyword_structure(rep, pars, verbose, title_anchor):
     for sec, idxs in back.items():
         rep.add("WARN", f"Possibly out of order: {sec} paragraph after a later section (guess - run with --ai to confirm)",
                 rects=par_areas(pars, idxs))
+    district_state(rep, pars)
     intro = pars[0]["text"] if pars else ""
     n = len(sentences(intro))
     if pars and n < INTRO_MIN_SENTENCES:
@@ -914,6 +931,8 @@ class AIChecker:
             item = data[f][i]
             if f == "misplaced":
                 text = f"Order: paragraph(s) {item['paragraphs']} ({item['section']}): {item['problem']}"
+            elif f == "history_missing":
+                text = f"History does not give: {item}"
             elif f == "content_issues":
                 text = f"Content ({item['category']}): \"{item['quote']}\" - {item['problem']}"
             elif f == "language_issues":
@@ -1122,6 +1141,16 @@ def para_numbers(numbers, n):
     return [int(x) - 1 for x in re.findall(r"\d+", numbers) if 0 < int(x) <= n]
 
 
+def district_state(rep, pars):
+    """The district and state are named in the Introduction only."""
+    for p in pars:
+        if p["section"] == "Introduction":
+            continue
+        for q in dict.fromkeys(m.group(0) for m in DISTRICT_STATE_RE.finditer(p["text"])):
+            rep.add("WARN", f"District / state: \"{short(q, 70)}\" - name these in the Introduction only",
+                    quote=q, pages=sorted({a[0] for a in p["areas"]}), anchor=p["areas"][0])
+
+
 def section_rules(rep, pars, title_anchor):
     """Checklist counts that need only the section of each paragraph (no Claude)."""
     idx = defaultdict(list)
@@ -1143,6 +1172,10 @@ def section_rules(rep, pars, title_anchor):
     fest = text_of("Festivals")
     if fest and not re.search(ENGLISH_MONTHS, fest):
         rep.add("WARN", "Festivals: no English months given", anchor=at("Festivals"))
+    if len(idx["Festivals"]) > FESTIVALS_MAX_PARAGRAPHS:
+        rep.add("WARN", f"Festivals: {len(idx['Festivals'])} paragraphs - checklist asks for only 2 or "
+                        f"{FESTIVALS_MAX_PARAGRAPHS}", anchor=at("Festivals"))
+    district_state(rep, pars)
 
 
 def changed_words(old, new, context=3):
@@ -1208,6 +1241,10 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
                            ("significance", "gives_significance")) if not data["introduction"][v]]
     if gaps:
         rep.add("WARN", f"Introduction does not give: {', '.join(gaps)}", anchor=at("Introduction"))
+    for optional, note in ((False, ""), (True, " (add if the temple has any)")):
+        gaps = [h for h in HISTORY_ITEMS if h in data["history_missing"] and (h in HISTORY_OPTIONAL) == optional]
+        if gaps and idx["History"]:                   # a missing section is reported above
+            rep.add("WARN", f"History does not give{note}: {'; '.join(gaps)}", anchor=at("History"))
     for issue in data["architecture_issues"]:
         rep.add("WARN", f"Architecture: {issue}", anchor=at("Architecture"))
     for issue in data["festival_issues"]:
@@ -1218,10 +1255,8 @@ def ai_structure(rep, data, pars, verbose, tpages, title_anchor):
 
     # offerings
     if data["offerings_count"] < OFFERINGS_MIN:
-        rep.add("WARN", f"Offerings: {data['offerings_count']} main offering(s) described - checklist asks for at least "
+        rep.add("WARN", f"Offerings: {data['offerings_count']} main offering(s) given - checklist asks for at least "
                         f"{OFFERINGS_MIN}", anchor=at("Offerings"))
-    for issue in data["offerings_issues"]:
-        rep.add("WARN", f"Offerings: {issue}", anchor=at("Offerings"))
 
     # timings
     if data["timings_missing"]:
